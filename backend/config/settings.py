@@ -13,14 +13,35 @@ load_dotenv(BASE_DIR / ".env")
 DEBUG = os.getenv("DJANGO_DEBUG", os.getenv("DEBUG", "False")).lower() in {"1", "true", "yes", "t"}
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "development-only-insecure-key")
 
-if not SECRET_KEY and not DEBUG:
-    raise RuntimeError("DJANGO_SECRET_KEY must be configured outside debug mode.")
+if not DEBUG and SECRET_KEY == "development-only-insecure-key":
+    # Antes esta comprobación nunca se cumplía (la clave por defecto no está vacía).
+    # Se avisa en lugar de detener el servidor para no tumbar un despliegue existente:
+    # configura DJANGO_SECRET_KEY en Render.
+    import warnings
+
+    warnings.warn(
+        "DJANGO_SECRET_KEY no está configurada: se usa una clave insegura de desarrollo.",
+        RuntimeWarning,
+    )
 
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
     if host.strip()
 ]
+# Render publica el dominio del servicio en esta variable.
+RENDER_EXTERNAL_HOSTNAME = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+# Orígenes HTTPS de confianza para CSRF (necesario detrás del proxy de Render).
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+if RENDER_EXTERNAL_HOSTNAME:
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_EXTERNAL_HOSTNAME}")
 
 # Aplicaciones instaladas
 INSTALLED_APPS = [
@@ -105,7 +126,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # Internacionalización
 LANGUAGE_CODE = "es"
-TIME_ZONE = "UTC"
+TIME_ZONE = "America/Guayaquil"  # Ecuador continental (UTC-5)
 USE_I18N = True
 USE_TZ = True
 
@@ -171,5 +192,7 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 
 if not DEBUG:
+    # El proxy HTTPS (Render) indica el protocolo original en esta cabecera.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True

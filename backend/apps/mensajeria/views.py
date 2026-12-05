@@ -2,7 +2,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import Http404, HttpResponseForbidden
+import mimetypes
+
+from django.http import FileResponse, Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from apps.usuarios.models import User
 from .forms import MensajeAdminForm, MensajeDocenteForm, MensajeEstudianteForm
@@ -166,3 +168,38 @@ def compose_view(request):
     }
     return render(request, "mensajeria/compose.html", context)
 
+
+
+@login_required
+def adjunto_view(request, mensaje_id):
+    """Descarga del adjunto con control de permisos.
+
+    En producción no hay ninguna ruta que sirva MEDIA_URL, así que el enlace directo
+    `mensaje.adjunto.url` daba 404. Solo remitente, destinatarios y administradores
+    pueden descargarlo.
+    """
+    mensaje = get_object_or_404(Mensaje, pk=mensaje_id)
+    if not mensaje.adjunto:
+        raise Http404
+    permitido = (
+        mensaje.remitente_id == request.user.id
+        or request.user.rol == User.Role.ADMINISTRATOR
+        or LecturaMensaje.objects.filter(mensaje=mensaje, destinatario=request.user).exists()
+    )
+    if not permitido:
+        raise Http404
+    nombre = mensaje.adjunto.name.rsplit("/", 1)[-1]
+    content_type, _ = mimetypes.guess_type(nombre)
+    try:
+        archivo = mensaje.adjunto.open("rb")
+    except (FileNotFoundError, OSError, ValueError):
+        raise Http404("El archivo ya no está disponible.")
+    response = FileResponse(
+        archivo,
+        as_attachment=True,
+        filename=nombre,
+        content_type=content_type or "application/octet-stream",
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store"
+    return response

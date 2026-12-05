@@ -65,7 +65,7 @@
   {% if mensaje.adjunto %}
     <div style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid #e2e8f0;">
       <span style="font-size: 0.82rem; font-weight: 600; color: #475569; display: block; margin-bottom: 0.5rem;">Archivo adjunto:</span>
-      <a href="{{ mensaje.adjunto.url }}" target="_blank" download class="button button-outline" style="display: inline-flex; align-items: center; gap: 0.5rem;">
+      <a href="{% url 'mensajeria:adjunto' mensaje.pk %}" class="button button-outline" style="display: inline-flex; align-items: center; gap: 0.5rem;">
         <span>📎 Descargar adjunto</span>
         <span style="font-size: 0.8rem; color: #64748b;">({{ mensaje.adjunto.name|slice:"-30:" }})</span>
       </a>

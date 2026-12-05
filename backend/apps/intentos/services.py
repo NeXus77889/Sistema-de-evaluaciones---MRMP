@@ -1,3 +1,4 @@
+import logging
 from decimal import Decimal
 
 from django.db import transaction
@@ -7,6 +8,8 @@ from django.utils import timezone
 from apps.evaluaciones.models import Option
 from apps.monitoreo.services import assess_attempt
 from apps.intentos.models import Answer, Attempt
+
+logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
@@ -49,7 +52,14 @@ def finish_attempt(attempt_id):
     )
     from apps.evaluaciones.grading import sync_online_exam_attempt
 
-    sync_online_exam_attempt(attempt)
+    # Si la sincronización con la sábana de notas falla (p. ej. la asignación del docente
+    # fue desactivada), la entrega del intento no debe fallar: se registra el error y se
+    # puede volver a sincronizar desde la sábana de calificaciones.
+    try:
+        with transaction.atomic():
+            sync_online_exam_attempt(attempt)
+    except Exception:
+        logger.exception("No se pudo sincronizar la nota del intento %s", attempt.pk)
     return attempt, True
 
 def record_answer(attempt, question, option):

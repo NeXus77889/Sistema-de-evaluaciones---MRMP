@@ -16,6 +16,7 @@ from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidd
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.evaluaciones.forms import ExamForm
@@ -554,6 +555,10 @@ def admin_toggle_parcial(request):
         messages.error(request, "Valores de periodo no válidos.")
         return redirect("administracion")
 
+    if accion not in ("habilitar", "finalizar"):
+        messages.error(request, "Acción no válida.")
+        return redirect("administracion")
+
     control, _ = ControlParcial.objects.get_or_create(
         trimestre=trim_num,
         parcial=parc_num,
@@ -580,7 +585,9 @@ def admin_toggle_parcial(request):
         )
 
     next_url = request.POST.get("next")
-    if next_url:
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
         return redirect(next_url)
     return redirect("administracion")
 
@@ -601,7 +608,9 @@ def admin_toggle_aprobacion_evaluacion(request, exam_id):
         exam.save(update_fields=["aprobada", "updated_at"])
         messages.info(request, f'La evaluación "{exam.title}" ha sido marcada como PENDIENTE de aprobación.')
     next_url = request.POST.get("next") or request.META.get("HTTP_REFERER")
-    if next_url:
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
         return redirect(next_url)
     return redirect("administracion")
 
@@ -987,7 +996,13 @@ def exam_launch(request, exam_id):
         launch_error = "Esta evaluación no está asignada a tu curso ni a tu usuario."
     elif now < exam.available_from:
         launch_error = "La evaluación todavía no está disponible."
-    elif exam.available_until and now >= exam.available_until:
+    elif (
+        exam.available_until
+        and now >= exam.available_until
+        and not Attempt.objects.filter(
+            exam=exam, student=request.user, status=Attempt.Status.IN_PROGRESS
+        ).exists()
+    ):
         launch_error = "El período disponible para esta evaluación terminó."
     return render(
         request,
@@ -1001,7 +1016,8 @@ def exam_runner(request, attempt_id):
     if request.user.rol != User.Role.STUDENT:
         raise Http404
     attempt = get_object_or_404(Attempt.objects.select_related("exam"), pk=attempt_id, student=request.user)
-    return render(request, "estudiante/exam.html", {"attempt": attempt})
+    # La evaluación se rinde desde la pantalla de inicio (launch.html), que retoma el intento.
+    return redirect("exam-launch", exam_id=attempt.exam_id)
 
 
 @login_required
@@ -1045,7 +1061,7 @@ def report_download(request, attempt_id):
 
     # Con la detección de IPs cercanas activa el PDF se genera en cada descarga: así
     # incluye a quienes rindieron después y el estudiante nunca ve datos de otros.
-    if attempt.exam.detect_nearby_ips:
+    if attempt.exam.detect_nearby_ips or attempt.status != Attempt.Status.SUBMITTED:
         try:
             from apps.reportes.services import build_pdf
 

@@ -35,9 +35,22 @@ def require_student(user):
 
 
 def require_active(attempt):
+    """Valida que el intento siga activo.
+
+    Se llama dentro de bloques atómicos: por eso NO entrega el intento aquí (si se
+    entregara y luego se lanzara la excepción, la transacción se revertiría y el
+    intento quedaría otra vez "en curso"). La entrega por tiempo la hace
+    `expire_attempt_if_needed`, fuera de la transacción.
+    """
     if attempt.status != Attempt.Status.IN_PROGRESS:
         raise ValidationError("El intento ya fue entregado.")
     if timezone.now() >= attempt.deadline:
+        raise ValidationError("El tiempo terminó y el intento fue entregado automáticamente.")
+
+
+def expire_attempt_if_needed(attempt):
+    """Entrega el intento si ya venció su tiempo. Debe llamarse fuera de transaction.atomic."""
+    if attempt.status == Attempt.Status.IN_PROGRESS and timezone.now() >= attempt.deadline:
         finished, changed = finish_attempt(attempt.pk)
         if changed:
             create_report_safely(finished)
@@ -77,9 +90,18 @@ class StartAttemptView(APIView):
         require_student(request.user)
         now = timezone.now()
         exam = get_object_or_404(Exam, pk=exam_id, published=True)
+        if not exam.aprobada:
+            raise ValidationError("La evaluación está pendiente de aprobación por la administración.")
         if not exam.is_assigned_to_student(request.user):
             raise PermissionDenied("Esta evaluación no está asignada a tu usuario.")
-        if now < exam.available_from or (exam.available_until and now >= exam.available_until):
+        # Un intento ya iniciado se puede retomar aunque haya cerrado la ventana de
+        # disponibilidad: su propio límite de tiempo (deadline) es el que manda.
+        resuming = Attempt.objects.filter(
+            exam=exam, student=request.user, status=Attempt.Status.IN_PROGRESS
+        ).exists()
+        if not resuming and (
+            now < exam.available_from or (exam.available_until and now >= exam.available_until)
+        ):
             raise ValidationError("La evaluación no está disponible en este momento.")
         if not exam.questions.exists():
             raise ValidationError("La evaluación todavía no tiene preguntas.")
@@ -173,34 +195,47 @@ class AttemptIncidentCountView(APIView):
 class SaveAnswerView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @transaction.atomic
     def post(self, request, attempt_id):
         require_student(request.user)
-        attempt = get_object_or_404(
-            Attempt.objects.select_for_update(), pk=attempt_id, student=request.user
+        expire_attempt_if_needed(
+            get_object_or_404(Attempt, pk=attempt_id, student=request.user)
         )
-        require_active(attempt)
         serializer = AnswerInput(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
-        question = get_object_or_404(Question, pk=values["question_id"], exam=attempt.exam)
-        option = None
-        if values["option_id"] is not None:
-            option = get_object_or_404(Option, pk=values["option_id"], question=question)
-        Answer.objects.update_or_create(
-            attempt=attempt,
-            question=question,
-            defaults={"selected_option": option},
-        )
+        with transaction.atomic():
+            attempt = get_object_or_404(
+                Attempt.objects.select_for_update(), pk=attempt_id, student=request.user
+            )
+            require_active(attempt)
+            question = get_object_or_404(Question, pk=values["question_id"], exam=attempt.exam)
+            option = None
+            if values["option_id"] is not None:
+                option = get_object_or_404(Option, pk=values["option_id"], question=question)
+            Answer.objects.update_or_create(
+                attempt=attempt,
+                question=question,
+                defaults={"selected_option": option},
+            )
         return Response({"saved": True})
 
 
 class RecordIncidentView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @transaction.atomic
     def post(self, request, attempt_id):
         require_student(request.user)
+        attempt = get_object_or_404(Attempt, pk=attempt_id, student=request.user)
+        if attempt.status == Attempt.Status.IN_PROGRESS:
+            expire_attempt_if_needed(attempt)
+        with transaction.atomic():
+            response = self._record(request, attempt_id)
+        if response.data.pop("_finished_attempt", None):
+            # El informe se genera y envía después de confirmar la transacción.
+            create_report_safely(Attempt.objects.get(pk=attempt_id))
+        return response
+
+    def _record(self, request, attempt_id):
         attempt = get_object_or_404(
             Attempt.objects.select_for_update(), pk=attempt_id, student=request.user
         )
@@ -281,11 +316,10 @@ class RecordIncidentView(APIView):
         auto_submitted = False
         focus_offense_count = strike_incidents(attempt).count()
         if focus_offense_count >= 3 and attempt.status == Attempt.Status.IN_PROGRESS:
-            finished, auto_submitted = finish_attempt(attempt.pk)
-            if auto_submitted:
-                create_report_safely(finished)
+            _finished, auto_submitted = finish_attempt(attempt.pk)
         return Response(
             {
+                "_finished_attempt": auto_submitted,
                 "received": True,
                 "duplicate": not created,
                 "counts_as_strike": counts_as_strike,

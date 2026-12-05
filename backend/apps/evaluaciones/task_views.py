@@ -238,7 +238,9 @@ def docente_tarea_detalle(request, tarea_id):
         if entrega_id:
             entrega = get_object_or_404(EntregaTarea, pk=entrega_id, tarea=tarea)
         else:
-            estudiante = get_object_or_404(User, pk=estudiante_id, rol=User.Role.STUDENT)
+            estudiante = get_object_or_404(
+                tarea.curso.estudiantes.filter(rol=User.Role.STUDENT), pk=estudiante_id
+            )
             entrega, _ = EntregaTarea.objects.get_or_create(tarea=tarea, estudiante=estudiante)
 
         calif_val = request.POST.get("calificacion", "").strip()
@@ -252,7 +254,7 @@ def docente_tarea_detalle(request, tarea_id):
             messages.success(request, f"Calificación eliminada para {entrega.estudiante.get_full_name()}.")
         else:
             try:
-                val_dec = Decimal(calif_val.replace(",", "."))
+                val_dec = Decimal(calif_val.replace(",", ".")).quantize(Decimal("0.01"))
                 if Decimal("0.00") <= val_dec <= tarea.nota_maxima:
                     entrega.calificacion = val_dec
                     entrega.retroalimentacion = retro
@@ -282,8 +284,11 @@ def docente_tarea_detalle(request, tarea_id):
                 conteo_calificados += 1
             if entrega.estado == EntregaTarea.ESTADO_ATRASADO:
                 conteo_atrasados += 1
-            else:
+            elif entrega.estado == EntregaTarea.ESTADO_ENTREGADO:
                 conteo_entregados += 1
+            else:
+                # Registro creado al abrir la tarea o al calificar sin archivo: sigue pendiente.
+                conteo_pendientes += 1
         else:
             conteo_pendientes += 1
 
@@ -510,7 +515,16 @@ def docente_calificaciones_matrix(request):
                 curso=selected_curso,
                 materia=selected_materia,
             )
-            estudiante = get_object_or_404(User, pk=estudiante_id, rol=User.Role.STUDENT)
+            estudiante = get_object_or_404(
+                selected_curso.estudiantes.filter(rol=User.Role.STUDENT), pk=estudiante_id
+            )
+            # El parcial de la URL puede estar abierto y el insumo pertenecer a otro cerrado:
+            # se valida el período real del insumo.
+            if not ControlParcial.es_habilitado(insumo.trimestre, insumo.parcial):
+                return JsonResponse(
+                    {"status": "error", "message": "Ese insumo pertenece a un parcial cerrado."},
+                    status=403,
+                )
 
             if raw_val == "":
                 RegistroCalificacion.objects.filter(
@@ -520,7 +534,9 @@ def docente_calificaciones_matrix(request):
                 nota_guardada = None
             else:
                 try:
-                    nota_dec = Decimal(raw_val.replace(",", "."))
+                    nota_dec = Decimal(raw_val.replace(",", ".")).quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                    )
                     if not (Decimal("0.00") <= nota_dec <= Decimal("10.00")):
                         return JsonResponse(
                             {"status": "error", "message": "La nota debe estar entre 0.00 y 10.00."},
@@ -532,7 +548,7 @@ def docente_calificaciones_matrix(request):
                         defaults={"nota": nota_dec},
                     )
                     nota_guardada = str(nota_dec)
-                except (InvalidOperation, ValueError):
+                except (InvalidOperation, ValueError, ValidationError):
                     return JsonResponse(
                         {"status": "error", "message": "Valor de calificación no válido."},
                         status=400,
@@ -614,20 +630,26 @@ def docente_calificaciones_matrix(request):
                 )
                 estudiantes = selected_curso.estudiantes.filter(is_active=True)
                 for ins in insumos_visibles:
+                    # El examen final aparece en todas las sábanas: solo se guarda si su
+                    # propio parcial está habilitado.
+                    if not ControlParcial.es_habilitado(ins.trimestre, ins.parcial):
+                        continue
                     for est in estudiantes:
                         key = f"grade_{ins.pk}_{est.pk}"
                         if key in request.POST:
                             raw_val = request.POST.get(key, "").strip()
                             if raw_val:
                                 try:
-                                    nota_dec = Decimal(raw_val.replace(",", "."))
+                                    nota_dec = Decimal(raw_val.replace(",", ".")).quantize(
+                                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                                    )
                                     if Decimal("0.00") <= nota_dec <= Decimal("10.00"):
                                         RegistroCalificacion.objects.update_or_create(
                                             insumo=ins,
                                             estudiante=est,
                                             defaults={"nota": nota_dec},
                                         )
-                                except (InvalidOperation, ValueError):
+                                except (InvalidOperation, ValueError, ValidationError):
                                     pass
                             else:
                                 RegistroCalificacion.objects.filter(

@@ -120,7 +120,7 @@ def build_pdf(attempt, include_network=None):
     )
     story = [
         Paragraph("Informe de intento", styles["ReportTitle"]),
-        Paragraph(attempt.exam.title, styles["Heading2"]),
+        Paragraph(escape(attempt.exam.title), styles["Heading2"]),
         Spacer(1, 5 * mm),
     ]
     details = [
@@ -161,7 +161,7 @@ def build_pdf(attempt, include_network=None):
             Paragraph(event.get_kind_display(), styles["SmallCell"]),
             Paragraph(duration, styles["SmallCell"]),
             Paragraph(event.get_severity_display(), styles["SmallCell"]),
-            Paragraph(event.description, styles["SmallCell"]),
+            Paragraph(escape(event.description or ""), styles["SmallCell"]),
         ])
     if len(rows) == 1:
         rows.append([Paragraph("Sin incidencias", styles["SmallCell"]), "", "", "", ""])
@@ -205,8 +205,14 @@ def create_and_email_report(attempt_id):
         attempt = Attempt.objects.select_for_update().select_related(
             "exam", "exam__teacher", "student"
         ).get(pk=attempt_id)
+        if attempt.status != Attempt.Status.SUBMITTED:
+            # Un intento en curso no debe guardar un informe: quedaría como "borrador"
+            # y luego se enviaría al docente como si fuera el definitivo.
+            return
         report, _ = AttemptReport.objects.get_or_create(attempt=attempt)
-        if not report.pdf:
+        # Si el informe aún no se ha enviado, se regenera para que refleje la entrega final
+        # (puede existir un PDF viejo generado mientras el intento seguía en curso).
+        if not report.pdf or not report.email_attempted_at:
             pdf_data = build_pdf(attempt)
             report.pdf.save(f"intento_{attempt.pk}.pdf", ContentFile(pdf_data), save=False)
             report.save(update_fields=["pdf"])

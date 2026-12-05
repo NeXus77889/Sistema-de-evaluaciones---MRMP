@@ -29,7 +29,96 @@
   let incidentPollBusy = false;
   let deviceIncidentActive = false;
   let cameraMonitor = null;
+  let deviceCheckHandle;
+  let finished = false;      // true cuando el intento ya se entregó
+  let finishing = null;      // promesa de entrega en curso (evita entregas duplicadas)
   const tracks = {};
+
+  /*
+   * Vista de cámara flotante y movible durante la evaluación.
+   * Se arrastra con mouse o dedo (Pointer Events) y con las flechas del teclado.
+   * La posición se guarda por pestaña para que no salte al recargar.
+   */
+  const CAMERA_POSITION_KEY = "exam-camera-position";
+  const CAMERA_MARGIN = 8;
+
+  function clampCamera(left, top) {
+    const rect = cameraFrame.getBoundingClientRect();
+    const maxLeft = Math.max(CAMERA_MARGIN, window.innerWidth - rect.width - CAMERA_MARGIN);
+    const maxTop = Math.max(CAMERA_MARGIN, window.innerHeight - rect.height - CAMERA_MARGIN);
+    return {
+      left: Math.min(Math.max(CAMERA_MARGIN, left), maxLeft),
+      top: Math.min(Math.max(CAMERA_MARGIN, top), maxTop),
+    };
+  }
+
+  function placeCamera(left, top, save = true) {
+    const position = clampCamera(left, top);
+    cameraFrame.style.left = `${position.left}px`;
+    cameraFrame.style.top = `${position.top}px`;
+    cameraFrame.style.right = "auto";
+    cameraFrame.style.bottom = "auto";
+    if (save) {
+      try { sessionStorage.setItem(CAMERA_POSITION_KEY, JSON.stringify(position)); } catch (_) { /* almacenamiento no disponible */ }
+    }
+  }
+
+  function makeCameraDraggable() {
+    if (cameraFrame.dataset.draggable === "true") return;
+    cameraFrame.dataset.draggable = "true";
+    cameraFrame.tabIndex = 0;
+    cameraFrame.setAttribute("role", "group");
+    cameraFrame.setAttribute("aria-label", "Vista de cámara. Arrástrala o usa las flechas del teclado para moverla.");
+    cameraFrame.title = "Arrastra para mover la cámara";
+
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(CAMERA_POSITION_KEY) || "null");
+      if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+        placeCamera(saved.left, saved.top, false);
+      }
+    } catch (_) { /* sin posición guardada */ }
+
+    let drag = null;
+    cameraFrame.addEventListener("pointerdown", (event) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      const rect = cameraFrame.getBoundingClientRect();
+      drag = { id: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+      cameraFrame.setPointerCapture(event.pointerId);
+      cameraFrame.classList.add("is-dragging");
+      event.preventDefault();
+    });
+    cameraFrame.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      placeCamera(event.clientX - drag.dx, event.clientY - drag.dy, false);
+    });
+    const endDrag = (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      drag = null;
+      cameraFrame.classList.remove("is-dragging");
+      const rect = cameraFrame.getBoundingClientRect();
+      placeCamera(rect.left, rect.top);
+    };
+    cameraFrame.addEventListener("pointerup", endDrag);
+    cameraFrame.addEventListener("pointercancel", endDrag);
+
+    cameraFrame.addEventListener("keydown", (event) => {
+      const step = event.shiftKey ? 60 : 20;
+      const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+      const move = moves[event.key];
+      if (!move) return;
+      event.preventDefault();
+      const rect = cameraFrame.getBoundingClientRect();
+      placeCamera(rect.left + move[0], rect.top + move[1]);
+    });
+
+    // Si cambia el tamaño de la ventana (o se sale de pantalla completa) la cámara no debe quedar fuera.
+    window.addEventListener("resize", () => {
+      if (cameraFrame.style.left) {
+        const rect = cameraFrame.getBoundingClientRect();
+        placeCamera(rect.left, rect.top, false);
+      }
+    });
+  }
 
   function renderIncidentCount(count) {
     const counter = document.querySelector("#incident-count");
@@ -47,7 +136,7 @@
       if (!response.ok) return;
       const data = await response.json();
       renderIncidentCount(data.incident_count);
-      if (data.status !== "in_progress" && !shell.hidden) {
+      if (data.status !== "in_progress" && !shell.hidden && !finished) {
         await finishExam(true, "La evaluación ya fue entregada.");
       }
     } catch (_) {
@@ -72,7 +161,7 @@
   }
 
   async function sendIncident(kind, durationMs = null) {
-    if (!attemptId) return;
+    if (!attemptId || finished || finishing) return;
     try {
       const response = await fetch(`/api/evaluaciones/intento/${attemptId}/incidencias/`, {
         method: "POST",
@@ -177,8 +266,8 @@
 
   restoreDevicesButton.addEventListener("click", restoreDevices);
 
-  window.setInterval(() => {
-    if (!attemptId) return;
+  deviceCheckHandle = window.setInterval(() => {
+    if (!attemptId || finished || finishing) return;
     const ready = [tracks.camera, tracks.microphone].every((track) =>
       track && track.readyState === "live" && track.enabled && !track.muted
     );
@@ -192,6 +281,7 @@
 
   function maybeResumeAway() {
     if (!away || document.visibilityState !== "visible" || !document.hasFocus()) return;
+    if (!attemptId || finished) { away = null; return; }
     const elapsed = Math.max(0, Date.now() - away.startedAt);
     sendIncident(away.kind, elapsed);
     away = null;
@@ -209,7 +299,7 @@
   });
   window.addEventListener("focus", maybeResumeAway);
   document.addEventListener("fullscreenchange", () => {
-    if (attemptId && !shell.hidden && !document.fullscreenElement) sendIncident("fullscreen_exit");
+    if (attemptId && !finished && !shell.hidden && !document.fullscreenElement) sendIncident("fullscreen_exit");
   });
 
   // Modo demostración (solo exposiciones): pulsar y soltar Alt muestra una alerta simulada.
@@ -302,9 +392,34 @@
     }
   }
 
-  async function finishExam(automatic = false, automaticTitle = "Tiempo agotado") {
+  function stopMonitoring() {
+    clearInterval(timerHandle);
+    clearInterval(incidentPollHandle);
+    clearInterval(deviceCheckHandle);
+    if (cameraMonitor && typeof cameraMonitor.then === "function") {
+      cameraMonitor.then((monitor) => monitor && monitor.stop());
+    } else if (cameraMonitor && cameraMonitor.stop) {
+      cameraMonitor.stop();
+    }
+    cameraMonitor = null;
+    // Apagar cámara y micrófono: antes seguían encendidos después de entregar.
+    if (stream) stream.getTracks().forEach((track) => track.stop());
+    preview.srcObject = null;
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  function finishExam(automatic = false, automaticTitle = "Tiempo agotado") {
+    if (finished) return Promise.resolve();
+    if (finishing) return finishing; // ya hay una entrega en curso
+    finishing = submitExam(automatic, automaticTitle).finally(() => { finishing = null; });
+    return finishing;
+  }
+
+  async function submitExam(automatic, automaticTitle) {
     const submit = document.querySelector("#submit-exam");
-    submit.disabled = true;
+    if (submit) submit.disabled = true;
     try {
       const response = await fetch(`/api/evaluaciones/intento/${attemptId}/entregar/`, {
         method: "POST",
@@ -312,7 +427,8 @@
         credentials: "same-origin",
       });
       if (!response.ok) throw new Error("submit failed");
-      clearInterval(timerHandle);
+      finished = true;
+      stopMonitoring();
       shell.innerHTML = "";
       const done = document.createElement("div");
       done.className = "submission-complete";
@@ -327,7 +443,7 @@
       done.append(title, copy, back);
       shell.append(done);
     } catch (error) {
-      submit.disabled = false;
+      if (submit) submit.disabled = false;
       warning.hidden = false;
       warning.textContent = "No se pudo confirmar la entrega. Inténtalo de nuevo; tus respuestas siguen guardadas.";
     }
@@ -370,6 +486,7 @@
     cameraFrame.classList.add("exam-camera-preview");
     preflight.hidden = true;
     shell.hidden = false;
+    makeCameraDraggable();
   }
 
   function cameraIsLive() {

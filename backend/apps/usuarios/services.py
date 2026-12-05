@@ -729,12 +729,23 @@ def importar_docentes(source: BinaryIO, filename: str):
                     )
                     summary["docentes_creados"] += 1
                 else:
+                    # No convertir en docente a un superusuario o a un estudiante
+                    # (importar_personal ya lo evitaba; aquí faltaba la protección).
+                    if teacher.is_superuser:
+                        raise NominaImportError(
+                            f"la cédula {identification} pertenece a un superusuario; no se modifica."
+                        )
+                    if teacher.rol == User.Role.STUDENT:
+                        raise NominaImportError(
+                            f"la cédula {identification} ya está registrada como estudiante."
+                        )
                     teacher.username = identification
                     teacher.first_name = record["nombres"]
                     teacher.last_name = record["apellidos"]
                     teacher.email = record["email"]
                     teacher.identification = identification
-                    teacher.rol = User.Role.TEACHER
+                    if teacher.rol != User.Role.ADMINISTRATOR:
+                        teacher.rol = User.Role.TEACHER
                     teacher.save(
                         update_fields=(
                             "first_name",

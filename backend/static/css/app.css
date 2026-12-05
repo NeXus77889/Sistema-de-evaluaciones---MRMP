@@ -375,6 +375,14 @@ details > summary::-webkit-details-marker { display: none; }
 .camera-frame { position: relative; min-height: 220px; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-card); background: #0A2342; }
 .camera-frame video { width: 100%; height: 100%; object-fit: cover; }
 .exam-camera-preview { position: fixed; z-index: 4; right: 20px; bottom: 20px; width: min(220px, 30vw); min-height: 0; aspect-ratio: 4 / 3; border: 2px solid #fff; box-shadow: 0 5px 22px rgba(0,0,0,.24); }
+/* Cámara movible durante la evaluación */
+.exam-camera-preview { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; transition: box-shadow .15s ease; }
+.exam-camera-preview video { pointer-events: none; }
+.exam-camera-preview.is-dragging { cursor: grabbing; box-shadow: 0 10px 32px rgba(0,0,0,.35); opacity: .92; }
+.exam-camera-preview:focus-visible { outline: 3px solid #F2B705; outline-offset: 2px; }
+.exam-camera-preview::before { content: "⠿ Mover"; position: absolute; z-index: 1; top: 6px; left: 6px; padding: 3px 7px; border-radius: 6px; color: #fff; background: rgba(10,35,66,.75); font-size: 10px; letter-spacing: .02em; opacity: 0; transition: opacity .15s ease; pointer-events: none; }
+.exam-camera-preview:hover::before, .exam-camera-preview:focus-visible::before, .exam-camera-preview.is-dragging::before { opacity: 1; }
+@media (hover: none) { .exam-camera-preview::before { opacity: 1; } }
 .camera-caption { position: absolute; right: 11px; bottom: 11px; display: flex; align-items: center; gap: 7px; padding: 7px 9px; color: #fff; background: rgba(10,35,66,.9); font-size: 9px; }
 .live-dot { width: 6px; height: 6px; border-radius: 50%; background: #2563EB; }
 .exam-heading { margin-bottom: 21px; }

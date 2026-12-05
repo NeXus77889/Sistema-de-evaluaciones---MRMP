@@ -426,11 +426,23 @@ class EntregaTarea(models.Model):
         if self.calificacion is not None and self.calificacion > self.tarea.nota_maxima:
             raise ValidationError({"calificacion": f"La nota no puede superar {self.tarea.nota_maxima}."})
         if self.archivo:
-            now = timezone.now()
-            if self.tarea.fecha_entrega and now > self.tarea.fecha_entrega:
-                self.estado = self.ESTADO_ATRASADO
-            else:
-                self.estado = self.ESTADO_ENTREGADO
+            # Solo se recalcula el estado cuando el estudiante sube (o cambia) el archivo.
+            # Antes se recalculaba en cada guardado, así que al calificar después de la
+            # fecha límite una entrega puntual pasaba a "atrasada".
+            archivo_anterior = (
+                type(self).objects.filter(pk=self.pk).values_list("archivo", flat=True).first()
+                if self.pk
+                else None
+            )
+            if (
+                archivo_anterior != self.archivo.name
+                or self.estado not in (self.ESTADO_ENTREGADO, self.ESTADO_ATRASADO)
+            ):
+                now = timezone.now()
+                if self.tarea.fecha_entrega and now > self.tarea.fecha_entrega:
+                    self.estado = self.ESTADO_ATRASADO
+                else:
+                    self.estado = self.ESTADO_ENTREGADO
         elif not self.estado:
             self.estado = self.ESTADO_PENDIENTE
 
