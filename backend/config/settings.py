@@ -154,7 +154,7 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.UserRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"user": "300/hour"},
+    "DEFAULT_THROTTLE_RATES": {"user": "3000/hour"},
 }
 
 # Variables de Proctoring
@@ -194,5 +194,7 @@ SECURE_REFERRER_POLICY = "same-origin"
 if not DEBUG:
     # El proxy HTTPS (Render) indica el protocolo original en esta cabecera.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SECONDS", str(60 * 60 * 24 * 30)))
+    SECURE_SSL_REDIRECT = os.getenv("DJANGO_SSL_REDIRECT", "True").lower() in {"1", "true", "yes"}
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True

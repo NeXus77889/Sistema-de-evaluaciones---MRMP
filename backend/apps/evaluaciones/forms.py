@@ -1,3 +1,5 @@
+import os
+
 from django import forms
 from django.contrib.auth import get_user_model
 
@@ -178,7 +180,6 @@ class ExamForm(forms.ModelForm):
             "detect_nearby_ips",
             "camera_ai_detection",
             "randomize_order",
-            "demo_mode",
             "students",
         ]
         widgets = {
@@ -193,6 +194,24 @@ class ExamForm(forms.ModelForm):
             "parcial": forms.Select(),
             "students": forms.SelectMultiple(attrs={"size": 6}),
         }
+
+
+TAREA_EXTENSIONES = {"pdf", "png", "jpg", "jpeg", "webp", "gif", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "zip", "rar", "7z"}
+TAREA_MAX_BYTES = 15 * 1024 * 1024  # 15 MB
+
+
+def validar_archivo_tarea(archivo):
+    """Limita extensión y tamaño de los archivos subidos (evita HTML/SVG/ejecutables)."""
+    if not archivo or not hasattr(archivo, "size"):
+        return archivo
+    if archivo.size > TAREA_MAX_BYTES:
+        raise forms.ValidationError("El archivo no puede superar 15 MB.")
+    extension = os.path.splitext(archivo.name)[1].lower().lstrip(".")
+    if extension not in TAREA_EXTENSIONES:
+        raise forms.ValidationError(
+            "Tipo de archivo no permitido. Usa PDF, imagen, Office, TXT o ZIP."
+        )
+    return archivo
 
 
 class TareaForm(forms.ModelForm):
@@ -219,6 +238,9 @@ class TareaForm(forms.ModelForm):
             "peso_porcentual": forms.NumberInput(attrs={"step": "0.01", "min": "0.01", "max": "100"}),
             "nota_maxima": forms.NumberInput(attrs={"step": "0.01", "min": "0.01", "max": "100000"}),
         }
+
+    def clean_archivo_adjunto(self):
+        return validar_archivo_tarea(self.cleaned_data.get("archivo_adjunto"))
 
     def __init__(self, *args, docente=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -258,7 +280,7 @@ class EntregaTareaForm(forms.ModelForm):
         archivo = self.cleaned_data.get("archivo")
         if not archivo and not self.instance.archivo:
             raise forms.ValidationError("Debes adjuntar un archivo para realizar la entrega.")
-        return archivo
+        return validar_archivo_tarea(archivo)
 
 
 class CalificarEntregaForm(forms.ModelForm):

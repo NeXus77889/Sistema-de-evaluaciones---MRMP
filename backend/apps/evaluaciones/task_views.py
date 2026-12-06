@@ -54,7 +54,11 @@ def _serve_task_file(request, tarea, archivo):
     """Serve uploaded task files through authenticated, ownership-checked URLs."""
     name = archivo.name.rsplit("/", 1)[-1]
     content_type, _ = mimetypes.guess_type(name)
-    inline = content_type == "application/pdf" or bool(content_type and content_type.startswith("image/"))
+    # Solo tipos seguros se muestran en el navegador: un SVG/HTML subido ejecutaría
+    # scripts en el mismo origen (XSS almacenado).
+    inline = content_type in {
+        "application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp",
+    }
     force_download = request.GET.get("descargar", "").lower() in {"1", "true", "si", "sí"}
     try:
         file_handle = archivo.open("rb")
@@ -67,6 +71,7 @@ def _serve_task_file(request, tarea, archivo):
         content_type=content_type or "application/octet-stream",
     )
     response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "sandbox; default-src 'none'"
     response["Cache-Control"] = "private, no-store"
     return response
 

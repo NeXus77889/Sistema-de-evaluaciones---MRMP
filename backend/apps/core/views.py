@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
+from django.core.cache import cache
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
@@ -45,9 +46,52 @@ from apps.core.models import TicketAtencion
 from apps.usuarios.models import User
 
 
+LOGIN_MAX_FAILURES = 5
+LOGIN_LOCK_SECONDS = 15 * 60
+
+
+def _login_keys(request, username):
+    ip = request.META.get("REMOTE_ADDR", "")
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+    if parts:
+        ip = parts[-3] if len(parts) >= 3 else parts[0]
+    username = (username or "").strip().lower()[:150]
+    return f"login-fail-user:{username}", f"login-fail-ip:{ip}"
+
+
 class SignInView(LoginView):
+    """Inicio de sesión con bloqueo temporal tras varios intentos fallidos.
+
+    La contraseña inicial es la cédula, así que sin este límite una cuenta se podía
+    adivinar por fuerza bruta.
+    """
+
     template_name = "auth/login.html"
     redirect_authenticated_user = True
+
+    def post(self, request, *args, **kwargs):
+        user_key, ip_key = _login_keys(request, request.POST.get("username"))
+        if cache.get(user_key, 0) >= LOGIN_MAX_FAILURES or cache.get(ip_key, 0) >= LOGIN_MAX_FAILURES * 4:
+            form = self.get_form()
+            form.add_error(None, "Demasiados intentos fallidos. Espera 15 minutos o contacta a secretaría.")
+            return self.render_to_response(self.get_context_data(form=form), status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        user_key, ip_key = _login_keys(self.request, self.request.POST.get("username"))
+        for key in (user_key, ip_key):
+            cache.add(key, 0, LOGIN_LOCK_SECONDS)
+            try:
+                cache.incr(key)
+            except ValueError:
+                cache.set(key, 1, LOGIN_LOCK_SECONDS)
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        user_key, _ip_key = _login_keys(self.request, self.request.POST.get("username"))
+        cache.delete(user_key)
+        return super().form_valid(form)
 
 
 class SignOutView(LogoutView):
@@ -303,6 +347,15 @@ def _group_by_subject(items, exam_getter=lambda item: item):
 
 @require_POST
 def create_support_ticket(request):
+    # Endpoint público (el estudiante que olvidó su clave no puede iniciar sesión):
+    # se limita por IP para que nadie llene el panel de secretaría con tickets.
+    ip_key = f"ticket-rate:{request.META.get('REMOTE_ADDR', '')}"
+    cache.add(ip_key, 0, 3600)
+    try:
+        if cache.incr(ip_key) > 20:
+            return JsonResponse({"error": "Demasiadas solicitudes. Inténtalo más tarde."}, status=429)
+    except ValueError:
+        cache.set(ip_key, 1, 3600)
     try:
         payload = json.loads(request.body)
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -362,7 +415,11 @@ def create_support_ticket(request):
         if not match:
             return JsonResponse({"error": "Código de proctoring no válido."}, status=400)
         attempt_id, _incident_id = match.groups()
-        attempt = Attempt.objects.filter(pk=attempt_id).first()
+        # Solo el propio estudiante puede abrir el ticket de su incidencia (antes cualquiera
+        # sin sesión podía crear tickets o comprobar qué intentos existen).
+        if not request.user.is_authenticated or request.user.rol != User.Role.STUDENT:
+            return JsonResponse({"error": "Debes iniciar sesión como estudiante."}, status=403)
+        attempt = Attempt.objects.filter(pk=attempt_id, student=request.user).first()
         if attempt is None:
             return JsonResponse({"error": "No se encontró el intento asociado a la incidencia."}, status=404)
         student = attempt.student
