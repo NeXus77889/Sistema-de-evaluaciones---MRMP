@@ -1,0 +1,50 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+  <h1>Preparar prueba</h1>
+
+  {% if result %}
+    <ul class="messagelist">
+      <li class="success">Listo. Se restablecieron {{ result.passwords }} contraseñas a la cédula y se asignó Filosofía.</li>
+    </ul>
+    <h2>Registros borrados</h2>
+    <ul>{% for label, total in result.deleted %}<li>{{ label }}: {{ total }}</li>{% endfor %}</ul>
+    <p><a href="{% url 'admin:index' %}">Volver al panel</a></p>
+  {% else %}
+    {% if error %}<ul class="messagelist"><li class="error">{{ error }}</li></ul>{% endif %}
+
+    <p><strong>Esta acción no se puede deshacer.</strong> Se conservan usuarios, cursos, materias y asignaciones. Los superusuarios no cambian.</p>
+
+    <h2>Se va a borrar</h2>
+    <ul>{% for label, total in counts %}<li>{{ label }}: {{ total }}</li>{% endfor %}</ul>
+    <p>Contraseñas que volverán a la cédula: <strong>{{ user_total }}</strong></p>
+    {% if without_identification %}
+      <p>Cuentas sin cédula (no cambian):
+        {% for user in without_identification %}{{ user }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
+
+    <form method="post">
+      {% csrf_token %}
+      <h2>Filosofía</h2>
+      {% if not suggested %}
+        <ul class="messagelist"><li class="warning">No encontré un único docente “Layana”. Elígelo en la lista o <a href="{% url 'admin:usuarios_user_add' %}">créalo</a> con rol Docente y su cédula, y vuelve aquí.</li></ul>
+      {% endif %}
+      <p><label for="docente">Docente:</label>
+        <select name="docente" id="docente" required>
+          <option value="">---------</option>
+          {% for teacher in teachers %}
+            <option value="{{ teacher.pk }}" {% if teacher.pk == selected_teacher %}selected{% endif %}>{{ teacher }}</option>
+          {% endfor %}
+        </select></p>
+      <p>Cursos (revisa que esté marcado segundo de Informática):</p>
+      {% for course, students in courses %}
+        <p><label><input type="checkbox" name="cursos" value="{{ course.pk }}" {% if course.pk in selected_courses %}checked{% endif %}>
+          {{ course }} — {{ students }} estudiante{{ students|pluralize }}</label></p>
+      {% endfor %}
+
+      <p><label for="confirmacion">Escribe <strong>BORRAR</strong> para confirmar:</label>
+        <input type="text" name="confirmacion" id="confirmacion" autocomplete="off" required></p>
+      <div class="submit-row"><input type="submit" value="Borrar datos y preparar la prueba" class="default"></div>
+    </form>
+  {% endif %}
+{% endblock %}

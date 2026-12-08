@@ -79,6 +79,10 @@ python manage.py importar_personal ruta/al/archivo.xlsx
 
 Para SMTP, configura `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` y `DEFAULT_FROM_EMAIL`. Sin credenciales SMTP válidas, la generación del PDF puede completarse, pero el correo fallará y quedará registrado en los logs.
 
+## Preparar una prueba (reinicio de datos)
+
+Entra como superusuario en `/administracion/preparar-prueba/`. Borra evaluaciones, intentos, tareas, calificaciones, mensajes, tickets e historial; devuelve las contraseñas a la cédula (con cambio obligatorio) y asigna Filosofía. Conserva usuarios, cursos, materias y asignaciones, y no modifica superusuarios. No se puede deshacer.
+
 ## Pruebas
 
 Las pruebas usan una base SQLite `:memory:` mediante un módulo de configuración aislado; nunca usan ni cambian la base configurada para la aplicación.
