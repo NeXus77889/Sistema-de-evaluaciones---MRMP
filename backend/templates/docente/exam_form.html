@@ -283,7 +283,20 @@
               <span>Orden aleatorio: cada estudiante ve las preguntas y las opciones en un orden distinto</span>
             </label>
             {% if form.randomize_order.errors %}<div class="field-error">{{ form.randomize_order.errors }}</div>{% endif %}
+
+            <label class="checkbox-inline-label" for="{{ form.allow_without_camera.id_for_label }}">
+              {{ form.allow_without_camera }}
+              <span>Permitir rendir sin cámara ni micrófono a todos (para evaluaciones vigiladas en el aula; cada estudiante necesita el código de la evaluación)</span>
+            </label>
+            {% if form.allow_without_camera.errors %}<div class="field-error">{{ form.allow_without_camera.errors }}</div>{% endif %}
           </div>
+        </div>
+
+        <div class="form-card-field col-full">
+          <label for="{{ form.without_camera_students.id_for_label }}">O autorizar sin cámara solo a estos estudiantes (opcional)</label>
+          {{ form.without_camera_students }}
+          <p class="field-help">Después de guardar, el código aparece en tu panel y en «Resultados».</p>
+          {% if form.without_camera_students.errors %}<div class="field-error">{{ form.without_camera_students.errors }}</div>{% endif %}
         </div>
 
         <!-- Asignación individual específica de estudiantes (opcional) -->

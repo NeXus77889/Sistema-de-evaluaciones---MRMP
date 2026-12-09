@@ -129,6 +129,10 @@ def build_pdf(attempt, include_network=None):
         ["Inicio", started, "Finalización", submitted],
         ["Calificación", str(attempt.score), "Respuestas correctas", f"{attempt.percentage}%"],
         ["Nivel de sospecha", assessment.level, "Puntuación", f"{assessment.score}/100"],
+        [
+            "Cámara y micrófono", "Sin cámara (autorizado)" if attempt.without_camera else "Requeridos",
+            "", "",
+        ],
     ]
     details_table = Table(details, colWidths=[30 * mm, 58 * mm, 30 * mm, 58 * mm])
     details_table.setStyle(TableStyle([

@@ -33,6 +33,7 @@
   let finished = false;      // true cuando el intento ya se entregó
   let finishing = null;      // promesa de entrega en curso (evita entregas duplicadas)
   const tracks = {};
+  let withoutCamera = false; // autorizado por el docente con código
 
   /*
    * Vista de cámara flotante y movible durante la evaluación.
@@ -215,7 +216,7 @@
   function monitorTrack(name, track) {
     tracks[name] = track;
     const setState = () => {
-      if (tracks[name] !== track) return;
+      if (withoutCamera || tracks[name] !== track) return;
       const ready = track.readyState === "live" && track.enabled && !track.muted;
       updateDevice(name, ready, ready ? "Activo" : "Sin señal del dispositivo");
       const other = name === "camera" ? tracks.microphone : tracks.camera;
@@ -233,7 +234,7 @@
     });
     track.addEventListener("unmute", setState);
     track.addEventListener("ended", () => {
-      if (tracks[name] !== track) return;
+      if (withoutCamera || tracks[name] !== track) return;
       updateDevice(name, false, "Dispositivo desconectado");
       setLocked(true, "La interacción está pausada. Restablece cámara y micrófono para continuar.");
     });
@@ -267,7 +268,7 @@
   restoreDevicesButton.addEventListener("click", restoreDevices);
 
   deviceCheckHandle = window.setInterval(() => {
-    if (!attemptId || finished || finishing) return;
+    if (withoutCamera || !attemptId || finished || finishing) return;
     const ready = [tracks.camera, tracks.microphone].every((track) =>
       track && track.readyState === "live" && track.enabled && !track.muted
     );
@@ -457,6 +458,11 @@
     timerHandle = window.setInterval(updateTimer, 1000);
     await refreshIncidentCount();
     incidentPollHandle = window.setInterval(refreshIncidentCount, 5000);
+    if (withoutCamera) {
+      preflight.hidden = true;
+      shell.hidden = false;
+      return;
+    }
     shell.append(cameraFrame);
     cameraFrame.classList.add("exam-camera-preview");
     preflight.hidden = true;
@@ -504,6 +510,25 @@
     }
   });
 
+  async function startAttempt(body) {
+    if (document.documentElement.requestFullscreen) {
+      try { await document.documentElement.requestFullscreen(); } catch (_) { /* El navegador puede denegar pantalla completa. */ }
+    }
+    const startResponse = await fetch(preflight.dataset.startUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+      body: JSON.stringify(body),
+      credentials: "same-origin",
+    });
+    const startData = await startResponse.json();
+    if (!startResponse.ok) {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      const detail = startData.detail || (Array.isArray(startData) ? startData[0] : null);
+      throw new Error(detail || "No se pudo iniciar la evaluación.");
+    }
+    await loadExam(startData.attempt_id, `${preflight.dataset.apiRoot}${startData.attempt_id}/`);
+  }
+
   begin.addEventListener("click", async () => {
     if (!tracks.camera || !tracks.microphone ||
         tracks.camera.readyState !== "live" || tracks.microphone.readyState !== "live" ||
@@ -516,22 +541,40 @@
     begin.disabled = true;
     preflightError.textContent = "";
     try {
-      if (document.documentElement.requestFullscreen) {
-        try { await document.documentElement.requestFullscreen(); } catch (_) { /* El navegador puede denegar pantalla completa. */ }
-      }
-      const startResponse = await fetch(preflight.dataset.startUrl, {
-        method: "POST",
-        headers: { "X-CSRFToken": csrf },
-        credentials: "same-origin",
-      });
-      const startData = await startResponse.json();
-      if (!startResponse.ok) throw new Error(startData.detail || "No se pudo iniciar la evaluación.");
-      attemptId = startData.attempt_id;
-      await loadExam(attemptId, `${preflight.dataset.apiRoot}${attemptId}/`);
+      withoutCamera = false;
+      await startAttempt({});
       startCameraMonitor();
     } catch (error) {
       preflightError.textContent = error.message || "No se pudieron habilitar cámara y micrófono. Revisa los permisos del navegador.";
       begin.disabled = !(tracks.camera?.readyState === "live" && tracks.microphone?.readyState === "live");
     }
   });
+
+  const beginWithoutCamera = document.querySelector("#begin-without-camera");
+  if (beginWithoutCamera) {
+    beginWithoutCamera.addEventListener("click", async () => {
+      const code = document.querySelector("#no-camera-code").value.trim();
+      if (!code) {
+        preflightError.textContent = "Escribe el código que te dio tu docente.";
+        return;
+      }
+      beginWithoutCamera.disabled = true;
+      preflightError.textContent = "";
+      withoutCamera = true;
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      stream = null;
+      preview.srcObject = null;
+      setLocked(false);
+      try {
+        await startAttempt({ without_camera: true, code });
+      } catch (error) {
+        withoutCamera = false;
+        begin.disabled = true;
+        enableDevices.hidden = false;
+        enableDevices.disabled = false;
+        beginWithoutCamera.disabled = false;
+        preflightError.textContent = error.message || "No se pudo iniciar la evaluación.";
+      }
+    });
+  }
 })();

@@ -42,7 +42,6 @@ from apps.evaluaciones.models import (
 )
 from apps.mensajeria.models import Mensaje
 from apps.intentos.models import Attempt, Incident, IncidentReview
-from apps.core import preparar_prueba
 from apps.core.models import TicketAtencion
 from apps.usuarios.models import User
 
@@ -113,58 +112,6 @@ class AccountPasswordChangeView(PasswordChangeView):
         update_session_auth_hash(self.request, self.request.user)
         messages.success(self.request, "La contraseña se actualizó correctamente.")
         return response
-
-
-@login_required
-@require_http_methods(["GET", "POST"])
-def prepare_test(request):
-    """Reinicia los datos antes de una prueba. Solo superusuarios."""
-    if not request.user.is_superuser:
-        return HttpResponseForbidden("Solo un superusuario puede reiniciar los datos.")
-
-    result = None
-    error = None
-    suggested = preparar_prueba.suggested_teacher()
-    selected_teacher = suggested.pk if suggested else None
-    selected_courses = {course.pk for course in preparar_prueba.suggested_courses()}
-
-    if request.method == "POST":
-        teacher_id = request.POST.get("docente", "")
-        course_ids = [value for value in request.POST.getlist("cursos") if value.isdigit()]
-        teacher = (
-            preparar_prueba.teachers().filter(pk=teacher_id).first()
-            if teacher_id.isdigit() else None
-        )
-        courses = list(Curso.objects.filter(pk__in=course_ids))
-        selected_teacher = teacher.pk if teacher else None
-        selected_courses = {course.pk for course in courses}
-        if request.POST.get("confirmacion", "").strip() != "BORRAR":
-            error = "Escribe BORRAR (en mayúsculas) para confirmar."
-        elif teacher is None or not courses:
-            error = "Selecciona el docente de Filosofía y al menos un curso."
-        else:
-            result = preparar_prueba.run(teacher, courses, request.session.session_key)
-
-    return render(
-        request,
-        "admin/preparar_prueba.html",
-        {
-            "title": "Preparar prueba",
-            "result": result,
-            "error": error,
-            "counts": preparar_prueba.activity_counts(),
-            "user_total": preparar_prueba.users_to_reset().count(),
-            "without_identification": preparar_prueba.users_without_identification(),
-            "teachers": preparar_prueba.teachers(),
-            "suggested": suggested,
-            "selected_teacher": selected_teacher,
-            "courses": [
-                (course, course.estudiantes.filter(is_active=True).count())
-                for course in sorted(Curso.objects.all(), key=course_sort_key)
-            ],
-            "selected_courses": selected_courses,
-        },
-    )
 
 
 def _is_secretary(user):
@@ -1120,7 +1067,11 @@ def exam_launch(request, exam_id):
     return render(
         request,
         "estudiante/launch.html",
-        {"exam": exam, "launch_error": launch_error},
+        {
+            "exam": exam,
+            "launch_error": launch_error,
+            "can_skip_camera": exam.allows_without_camera(request.user),
+        },
     )
 
 

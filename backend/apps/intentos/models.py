@@ -25,6 +25,7 @@ class Attempt(models.Model):
     suspicion_level = models.CharField(max_length=8, blank=True)
     # Solo se llena cuando la evaluación tiene activada la detección de IPs cercanas.
     ip_address = models.GenericIPAddressField(null=True, blank=True, verbose_name="IP al iniciar")
+    without_camera = models.BooleanField(default=False, verbose_name="Rendido sin cámara")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

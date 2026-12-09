@@ -30,12 +30,6 @@
         <input type="search" id="admin-search-input" placeholder="Buscar sección, curso o usuario..." autocomplete="off" aria-label="Buscar módulos y registros">
       </div>
 
-      {% if request.user.is_superuser %}
-      <a href="{% url 'prepare-test' %}" class="dash-btn dash-btn-export" title="Reiniciar datos antes de una prueba">
-        <span>Preparar prueba</span>
-      </a>
-      {% endif %}
-
       <!-- Export Button -->
       <a href="{% url 'admin:evaluaciones_curso_changelist' %}" class="dash-btn dash-btn-export" title="Exportar datos y nóminas">
         <svg class="btn-svg-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

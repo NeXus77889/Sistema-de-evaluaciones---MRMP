@@ -110,15 +110,26 @@ class StartAttemptView(APIView):
             if len(options) < 2 or sum(option.is_correct for option in options) != 1:
                 raise ValidationError("La evaluación contiene una pregunta incompleta.")
 
+        without_camera = request.data.get("without_camera") is True
+        if without_camera:
+            if not exam.allows_without_camera(request.user):
+                raise PermissionDenied("No estás autorizado para rendir sin cámara.")
+            code = str(request.data.get("code", "")).strip().upper()
+            if not exam.without_camera_code or code != exam.without_camera_code:
+                raise ValidationError("El código no es correcto. Pídelo a tu docente.")
+
         # La IP solo se registra si el docente activó la detección en esta evaluación.
         client_ip = get_client_ip(request) if exam.detect_nearby_ips else None
         attempt, created = Attempt.objects.get_or_create(
             exam=exam,
             student=request.user,
-            defaults={"started_at": now, "ip_address": client_ip},
+            defaults={"started_at": now, "ip_address": client_ip, "without_camera": without_camera},
         )
         if attempt.status == Attempt.Status.SUBMITTED:
             raise ValidationError("Ya existe un intento entregado para esta evaluación.")
+        if without_camera and not attempt.without_camera:
+            attempt.without_camera = True
+            attempt.save(update_fields=["without_camera"])
         if client_ip and not attempt.ip_address:
             attempt.ip_address = client_ip
             attempt.save(update_fields=["ip_address"])

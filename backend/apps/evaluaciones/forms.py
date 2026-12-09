@@ -98,6 +98,8 @@ class ExamForm(forms.ModelForm):
                 cursos__in=student_courses,
             ).distinct()
 
+        self.fields["without_camera_students"].queryset = self.fields["students"].queryset
+
         self.fields["cursos"].choices = grouped_course_choices(
             self.fields["cursos"].queryset
         )
@@ -180,6 +182,8 @@ class ExamForm(forms.ModelForm):
             "detect_nearby_ips",
             "camera_ai_detection",
             "randomize_order",
+            "allow_without_camera",
+            "without_camera_students",
             "students",
         ]
         widgets = {
@@ -193,6 +197,7 @@ class ExamForm(forms.ModelForm):
             "trimestre": forms.Select(),
             "parcial": forms.Select(),
             "students": forms.SelectMultiple(attrs={"size": 6}),
+            "without_camera_students": forms.SelectMultiple(attrs={"size": 6}),
         }
 
 

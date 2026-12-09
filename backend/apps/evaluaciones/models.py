@@ -4,6 +4,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.crypto import get_random_string
 from decimal import Decimal, ROUND_HALF_UP
 
 
@@ -128,6 +129,21 @@ class Exam(models.Model):
         verbose_name="Orden aleatorio",
         help_text="Cada estudiante ve las preguntas y las opciones en un orden distinto.",
     )
+    allow_without_camera = models.BooleanField(
+        default=False,
+        verbose_name="Permitir rendir sin cámara a todos",
+        help_text="Para evaluaciones vigiladas en el aula. El estudiante necesita el código.",
+    )
+    without_camera_students = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name="exams_without_camera",
+        limit_choices_to={"rol": "ESTUDIANTE"},
+        verbose_name="Estudiantes autorizados sin cámara",
+    )
+    without_camera_code = models.CharField(
+        max_length=8, blank=True, editable=False, verbose_name="Código para rendir sin cámara"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -162,8 +178,20 @@ class Exam(models.Model):
                 )
 
     def save(self, *args, **kwargs):
+        if not self.without_camera_code:
+            # Sin letras ni números que se confundan al dictarlos (0/O, 1/I/L).
+            self.without_camera_code = get_random_string(6, "ABCDEFGHJKMNPQRSTUVWXYZ23456789")
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = set(kwargs["update_fields"]) | {"without_camera_code"}
         self.full_clean()
         super().save(*args, **kwargs)
+
+    @property
+    def has_without_camera_option(self):
+        return self.allow_without_camera or self.without_camera_students.exists()
+
+    def allows_without_camera(self, student):
+        return self.allow_without_camera or self.without_camera_students.filter(pk=student.pk).exists()
 
     def is_assigned_to_student(self, student):
         if self.students.filter(pk=student.pk).exists():
