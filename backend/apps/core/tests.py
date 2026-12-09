@@ -606,6 +606,8 @@ class AuthenticationAndAuthoringTests(TestCase):
                 "curso": self.curso.pk,
                 "description": "Descripción",
                 "duration_minutes": 30,
+                "trimestre": 1,
+                "parcial": 1,
                 "available_from": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
                 "available_until": "",
                 "published": "on",
@@ -741,6 +743,8 @@ class AuthenticationAndAuthoringTests(TestCase):
                 "cursos": [self.curso.pk, second_course.pk],
                 "title": "Evaluación en varios cursos",
                 "duration_minutes": 30,
+                "trimestre": 1,
+                "parcial": 1,
                 "available_from": "2030-01-01T10:00",
             },
             docente=self.teacher,
@@ -838,6 +842,7 @@ class AuthenticationAndAuthoringTests(TestCase):
             duration_minutes=30,
             available_from=timezone.now(),
             published=True,
+            aprobada=True,
         )
         other_course = Curso.objects.create(nombre="Tercero", codigo="3A")
         AsignacionDocente.objects.create(
@@ -853,6 +858,7 @@ class AuthenticationAndAuthoringTests(TestCase):
             duration_minutes=30,
             available_from=timezone.now(),
             published=True,
+            aprobada=True,
         )
         self.client.force_login(self.student)
 
@@ -886,6 +892,7 @@ class AuthenticationAndAuthoringTests(TestCase):
             duration_minutes=30,
             available_from=timezone.now(),
             published=True,
+            aprobada=True,
         )
         exam.cursos.add(other_course)
         self.client.force_login(self.student)

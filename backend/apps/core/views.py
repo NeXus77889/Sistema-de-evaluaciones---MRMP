@@ -659,14 +659,17 @@ def admin_toggle_aprobacion_evaluacion(request, exam_id):
         return HttpResponseForbidden("Solo los administradores pueden aprobar o desaprobar evaluaciones.")
     exam = get_object_or_404(Exam, pk=exam_id)
     accion = request.POST.get("accion")
-    if accion == "aprobar":
-        exam.aprobada = True
-        exam.save(update_fields=["aprobada", "updated_at"])
-        messages.success(request, f'La evaluación "{exam.title}" ha sido APROBADA por el administrador.')
-    elif accion == "desaprobar":
-        exam.aprobada = False
-        exam.save(update_fields=["aprobada", "updated_at"])
-        messages.info(request, f'La evaluación "{exam.title}" ha sido marcada como PENDIENTE de aprobación.')
+    try:
+        if accion == "aprobar":
+            exam.aprobada = True
+            exam.save(update_fields=["aprobada", "updated_at"])
+            messages.success(request, f'La evaluación "{exam.title}" ha sido APROBADA por el administrador.')
+        elif accion == "desaprobar":
+            exam.aprobada = False
+            exam.save(update_fields=["aprobada", "updated_at"])
+            messages.info(request, f'La evaluación "{exam.title}" ha sido marcada como PENDIENTE de aprobación.')
+    except ValidationError as error:
+        messages.error(request, f"No se pudo cambiar el estado: {' '.join(error.messages)}")
     next_url = request.POST.get("next") or request.META.get("HTTP_REFERER")
     if next_url and url_has_allowed_host_and_scheme(
         next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
@@ -1177,6 +1180,10 @@ def report_download(request, attempt_id):
             filename=f"informe_intento_{attempt.pk}.pdf",
             content_type="application/pdf",
         )
-    except Exception as exc:
-        messages.error(request, f"Error al abrir el archivo del informe: {exc}")
-        return redirect("dashboard")
+    except OSError:
+        # El disco de Render se borra en cada despliegue: se genera de nuevo.
+        from apps.reportes.services import build_pdf
+
+        response = HttpResponse(build_pdf(attempt), content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="informe_intento_{attempt.pk}.pdf"'
+        return response

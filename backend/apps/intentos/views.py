@@ -172,6 +172,8 @@ class AttemptStateView(APIView):
                 "exam_title": attempt.exam.title,
                 "status": attempt.status,
                 "deadline": attempt.deadline,
+                # El navegador cuenta desde aquí: el reloj de la computadora puede estar mal.
+                "remaining_seconds": max(0, int((attempt.deadline - timezone.now()).total_seconds())),
                 "questions": [
                     {
                         "id": question.pk,

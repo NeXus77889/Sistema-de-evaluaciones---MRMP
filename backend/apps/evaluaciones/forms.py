@@ -85,8 +85,11 @@ class ExamForm(forms.ModelForm):
                 )
             else:
                 selected_extra_courses = []
-            selected_course_ids = list(selected_extra_courses)
-            if selected_course:
+            # Los identificadores llegan del navegador: se descartan los que no son números.
+            selected_course_ids = [
+                value for value in map(str, selected_extra_courses) if value.isascii() and value.isdigit()
+            ]
+            if selected_course and str(selected_course).isascii() and str(selected_course).isdigit():
                 selected_course_ids.append(selected_course)
             if selected_course_ids:
                 student_courses = assigned_courses.filter(pk__in=selected_course_ids)

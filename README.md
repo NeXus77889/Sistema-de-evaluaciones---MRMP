@@ -83,6 +83,10 @@ Para SMTP, configura `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_
 
 Al crear la evaluación, el docente puede permitirlo a todos o solo a ciertos estudiantes. El estudiante necesita el código que aparece en el panel del docente y en «Resultados». El informe indica que el intento se rindió sin cámara; las incidencias de pestaña, foco y pantalla completa se siguen registrando.
 
+## Capacidad
+
+Probado en MariaDB con 150 estudiantes ingresando, rindiendo (consulta cada 5 s) y entregando a la vez, sin errores. `gunicorn.conf.py` usa un proceso con 16 hilos; si el comando de inicio en Render es `gunicorn config.wsgi` ejecutado desde `backend/` (o con `--chdir backend`) lo lee solo. En el plan gratuito de Render el cuello de botella es el procesador: el cifrado de contraseñas (un solo cifrado por estudiante en su primer ingreso) y el panel al entrar.
+
 ## Pruebas
 
 Las pruebas usan una base SQLite `:memory:` mediante un módulo de configuración aislado; nunca usan ni cambian la base configurada para la aplicación.

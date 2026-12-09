@@ -143,3 +143,40 @@ class SchoolTestFlowTests(TestCase):
             {"username": self.students[0].identification, "password": "ClaveVieja!2026"},
         )
         self.assertEqual(response.status_code, 302)
+
+    def test_state_reports_remaining_seconds(self):
+        self.run_migration()
+        exam = self.create_exam(allow_without_camera="on")
+        self.login_and_change(self.students[0])
+        attempt_id = self.start(exam, without_camera=True, code=exam.without_camera_code).json()["attempt_id"]
+        remaining = self.client.get(reverse("attempt-state", args=[attempt_id])).json()["remaining_seconds"]
+        self.assertTrue(1100 < remaining <= 1200, remaining)
+
+    def test_bad_filters_and_inactive_assignment_do_not_crash(self):
+        self.run_migration()
+        exam = self.create_exam()
+        self.teacher.refresh_from_db()
+        self.client.force_login(self.teacher)
+        for name in ("docente-calificaciones-matrix", "docente-tareas-list"):
+            self.assertEqual(self.client.get(reverse(name) + "?curso=abc&materia=zz").status_code, 200)
+        AsignacionDocente.objects.update(activo=False)
+        self.client.force_login(self.root)
+        response = self.client.post(
+            reverse("admin-toggle-aprobacion-evaluacion", args=[exam.pk]), {"accion": "desaprobar"}
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_temporary_password_is_not_rehashed_on_login_but_new_one_is_strong(self):
+        self.run_migration()
+        student = self.students[0]
+        student.refresh_from_db()
+        before = student.password
+        self.client.post(
+            reverse("login"), {"username": student.identification, "password": student.identification}
+        )
+        student.refresh_from_db()
+        self.assertEqual(student.password, before)
+        self.login_and_change(student)
+        student.refresh_from_db()
+        self.assertNotEqual(student.password, before)
+        self.assertNotIn("$20000$", student.password)

@@ -1,3 +1,6 @@
+import base64
+import re
+import zlib
 import tempfile
 from unittest.mock import ANY, patch
 
@@ -13,6 +16,14 @@ from apps.reportes.services import create_and_email_report
 from apps.usuarios.models import User
 
 
+def _pdf_text(pdf):
+    """Contenido descomprimido de las páginas generadas por ReportLab."""
+    return b"".join(
+        zlib.decompress(base64.a85decode(stream.strip(), adobe=True))
+        for stream in re.findall(rb"stream\r?\n(.*?)endstream", pdf, re.S)
+    )
+
+
 class AttemptReportTests(TestCase):
     def setUp(self):
         self.teacher = User.objects.create_user(
@@ -20,12 +31,14 @@ class AttemptReportTests(TestCase):
             email="teacher@example.com",
             password="StrongPass!234",
             rol=User.Role.TEACHER,
+            debe_cambiar_password=False,
         )
         self.student = User.objects.create_user(
             username="student",
             email="student@example.com",
             password="StrongPass!234",
             rol=User.Role.STUDENT,
+            debe_cambiar_password=False,
             identification="ST-001",
         )
         materia = Materia.objects.create(nombre="Historia", codigo="HIS")
@@ -74,6 +87,7 @@ class NearbyIpTests(TestCase):
             email="teacher2@example.com",
             password="StrongPass!234",
             rol=User.Role.TEACHER,
+            debe_cambiar_password=False,
         )
         materia = Materia.objects.create(nombre="Lengua", codigo="LEN")
         curso = Curso.objects.create(nombre="Cuarto", codigo="4A")
@@ -94,6 +108,7 @@ class NearbyIpTests(TestCase):
             email=f"{username}@example.com",
             password="StrongPass!234",
             rol=User.Role.STUDENT,
+            debe_cambiar_password=False,
             identification=f"ID-{username}",
         )
         return Attempt.objects.create(
@@ -134,7 +149,8 @@ class NearbyIpTests(TestCase):
         self.exam.save()
         main.refresh_from_db()
         disabled = build_pdf(main, include_network=True)
-        self.assertEqual(len(disabled), len(without_network))
+        self.assertNotIn(b"cercanas", _pdf_text(disabled))
+        self.assertIn(b"cercanas", _pdf_text(with_network))
 
     def test_student_download_hides_other_students(self):
         main = self.make_attempt("main", "190.10.20.5")

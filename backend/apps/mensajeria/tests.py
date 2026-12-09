@@ -31,6 +31,7 @@ class MensajeriaTestCase(TestCase):
             first_name="Docente",
             last_name="Uno",
             rol=User.Role.TEACHER,
+            debe_cambiar_password=False,
         )
         self.docente2 = User.objects.create_user(
             username="doc2",
@@ -39,6 +40,7 @@ class MensajeriaTestCase(TestCase):
             first_name="Docente",
             last_name="Dos",
             rol=User.Role.TEACHER,
+            debe_cambiar_password=False,
         )
         self.estudiante1 = User.objects.create_user(
             username="est1",
@@ -47,6 +49,7 @@ class MensajeriaTestCase(TestCase):
             first_name="Estudiante",
             last_name="Uno",
             rol=User.Role.STUDENT,
+            debe_cambiar_password=False,
         )
         self.estudiante2 = User.objects.create_user(
             username="est2",
@@ -55,6 +58,7 @@ class MensajeriaTestCase(TestCase):
             first_name="Estudiante",
             last_name="Dos",
             rol=User.Role.STUDENT,
+            debe_cambiar_password=False,
         )
 
         # Cursos y materias

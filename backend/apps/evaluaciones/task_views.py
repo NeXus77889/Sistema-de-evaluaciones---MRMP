@@ -46,6 +46,12 @@ def _is_docente(user):
     return user.is_authenticated and (user.rol == "DOCENTE" or user.is_superuser or user.rol == "ADMIN")
 
 
+def _as_id(value):
+    """Identificador numérico recibido del navegador, o None si no es válido."""
+    value = str(value or "")
+    return int(value) if value.isascii() and value.isdigit() and len(value) < 18 else None
+
+
 def _is_estudiante(user):
     return user.is_authenticated and user.rol == "ESTUDIANTE"
 
@@ -126,8 +132,8 @@ def docente_tareas_list(request):
         tareas = Tarea.objects.filter(docente=user).select_related("curso", "materia", "docente")
 
     # Filtros
-    curso_id = request.GET.get("curso")
-    materia_id = request.GET.get("materia")
+    curso_id = _as_id(request.GET.get("curso"))
+    materia_id = _as_id(request.GET.get("materia"))
     if curso_id:
         tareas = tareas.filter(curso_id=curso_id)
     if materia_id:
@@ -238,8 +244,8 @@ def docente_tarea_detalle(request, tarea_id):
             )
             return redirect("docente-tarea-detalle", tarea_id=tarea.pk)
 
-        entrega_id = request.POST.get("calificar_entrega_id")
-        estudiante_id = request.POST.get("calificar_estudiante_id")
+        entrega_id = _as_id(request.POST.get("calificar_entrega_id"))
+        estudiante_id = _as_id(request.POST.get("calificar_estudiante_id"))
         if entrega_id:
             entrega = get_object_or_404(EntregaTarea, pk=entrega_id, tarea=tarea)
         else:
@@ -423,8 +429,8 @@ def docente_calificaciones_matrix(request):
         assignments = AsignacionDocente.objects.filter(docente=user, activo=True)
 
     cursos_asignados = sorted(Curso.objects.filter(asignaciones__in=assignments).distinct(), key=course_sort_key)
-    curso_id = request.GET.get("curso")
-    materia_id = request.GET.get("materia")
+    curso_id = _as_id(request.GET.get("curso"))
+    materia_id = _as_id(request.GET.get("materia"))
 
     try:
         selected_trimestre = int(request.GET.get("trimestre", 1))
@@ -510,8 +516,8 @@ def docente_calificaciones_matrix(request):
             request.headers.get("X-Requested-With") == "XMLHttpRequest"
             and "insumo_id" in request.POST
         ):
-            insumo_id = request.POST.get("insumo_id")
-            estudiante_id = request.POST.get("estudiante_id")
+            insumo_id = _as_id(request.POST.get("insumo_id"))
+            estudiante_id = _as_id(request.POST.get("estudiante_id"))
             raw_val = request.POST.get("nota", "").strip()
 
             insumo = get_object_or_404(
@@ -673,7 +679,7 @@ def docente_calificaciones_matrix(request):
             normalize_misplaced_final_insumos(selected_curso, selected_materia)
             insumo = get_object_or_404(
                 InsumoCalificacion,
-                pk=request.POST.get("insumo_id"),
+                pk=_as_id(request.POST.get("insumo_id")),
                 curso=selected_curso,
                 materia=selected_materia,
                 trimestre=selected_trimestre,

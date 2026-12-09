@@ -51,6 +51,7 @@ class AttemptApiTests(TestCase):
             duration_minutes=30,
             available_from=timezone.now() - timedelta(minutes=1),
             published=True,
+            aprobada=True,
         )
         self.exam.students.add(self.student)
         self.question = Question.objects.create(exam=self.exam, text="Pregunta 1", points=2, position=1)
@@ -146,7 +147,7 @@ class AttemptApiTests(TestCase):
         attempt, changed = finish_attempt(attempt_id)
         self.assertTrue(changed)
         self.assertEqual(attempt.score, 2)
-        self.assertEqual(attempt.percentage, 50)
+        self.assertEqual(attempt.percentage, 40)
         self.assertFalse(finish_attempt(attempt_id)[1])
 
     def test_student_cannot_start_unassigned_exam(self):

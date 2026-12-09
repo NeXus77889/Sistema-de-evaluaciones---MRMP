@@ -210,6 +210,8 @@
       if (wasHidden && !shell.hidden) restoreDevicesButton.focus();
     } else {
       warning.hidden = true;
+      // Las opciones dibujadas durante la pausa quedaron desactivadas: se vuelven a dibujar.
+      renderQuestion();
     }
   }
 
@@ -435,7 +437,7 @@
     attemptId = id;
     questions = state.questions;
     answers = new Map(questions.filter((question) => question.selected_option_id).map((question) => [question.id, question.selected_option_id]));
-    deadline = Date.parse(state.deadline);
+    deadline = Date.now() + state.remaining_seconds * 1000;
     const nav = document.querySelector("#question-nav");
     questions.forEach((question, index) => {
       const button = document.createElement("button");
@@ -450,8 +452,22 @@
       nav.append(button);
     });
     document.querySelector("#next-question").addEventListener("click", () => { currentIndex = Math.min(questions.length - 1, currentIndex + 1); renderQuestion(); });
-    document.querySelector("#submit-exam").addEventListener("click", () => {
-      if (window.confirm("¿Entregar la evaluación? Esta acción no se puede deshacer.")) finishExam(false);
+    const submitButton = document.querySelector("#submit-exam");
+    const submitLabel = submitButton.textContent;
+    let confirmHandle;
+    submitButton.addEventListener("click", () => {
+      if (!confirmHandle) {
+        submitButton.textContent = "Pulsa otra vez para entregar";
+        confirmHandle = window.setTimeout(() => {
+          submitButton.textContent = submitLabel;
+          confirmHandle = null;
+        }, 5000);
+        return;
+      }
+      window.clearTimeout(confirmHandle);
+      confirmHandle = null;
+      submitButton.textContent = submitLabel;
+      finishExam(false);
     });
     renderQuestion();
     updateTimer();

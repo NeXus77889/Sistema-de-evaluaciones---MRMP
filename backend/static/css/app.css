@@ -695,3 +695,7 @@ body { overflow-x: clip; max-width: 100vw; }
 .up-badge-admin { background: #fef3c7; color: #92400e; }
 .up-badge-docente { background: #dbeafe; color: #1e40af; }
 .up-badge-estudiante { background: #dcfce7; color: #166534; }
+
+/* La cámara flotante no debe tapar los botones: se reserva su columna y espacio para desplazarse. */
+.exam-shell:has(.exam-camera-preview) { margin-bottom: 200px; }
+.exam-shell:has(.exam-camera-preview) .exam-submit-row { padding-right: min(220px, 30vw); }
