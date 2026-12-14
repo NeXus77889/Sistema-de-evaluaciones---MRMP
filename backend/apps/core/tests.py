@@ -12,7 +12,7 @@ from docx import Document
 
 from apps.evaluaciones.forms import ExamForm
 from apps.evaluaciones.academic import course_sort_key, group_items_by_level
-from apps.evaluaciones.models import AsignacionDocente, Curso, Exam, Materia, Option, Question
+from apps.evaluaciones.models import AsignacionDocente, Curso, Exam, Materia, Question
 from apps.intentos.models import Attempt, Incident, IncidentReview
 from apps.core.models import TicketAtencion
 from apps.usuarios.models import User
@@ -346,63 +346,12 @@ class AuthenticationAndAuthoringTests(TestCase):
         self.assertFalse(self.student.debe_cambiar_password)
         self.assertTrue(self.student.check_password("DifferentStrong!5678"))
 
-    def test_password_gate_allows_ticket_creation(self):
-        self.student.debe_cambiar_password = True
-        self.student.save(update_fields=["debe_cambiar_password"])
-        self.client.force_login(self.student)
-
-        response = self.client.post(
-            reverse("create-support-ticket"),
-            data=json.dumps(
-                {
-                    "tipo": "PASS",
-                    "codigo": "SEC-PASS-739182",
-                    "correo": self.student.email,
-                }
-            ),
-            content_type="application/json",
-        )
-
-        self.assertEqual(response.status_code, 201)
-        duplicate_response = self.client.post(
-            reverse("create-support-ticket"),
-            data=json.dumps(
-                {
-                    "tipo": "PASS",
-                    "codigo": "SEC-PASS-739182",
-                    "correo": self.student.email,
-                }
-            ),
-            content_type="application/json",
-        )
-
-        self.assertEqual(duplicate_response.status_code, 200)
-        self.assertEqual(duplicate_response.json()["ticket_id"], response.json()["ticket_id"])
-        self.assertEqual(TicketAtencion.objects.filter(codigo="SEC-PASS-739182").count(), 1)
-
-    def test_ticket_api_rejects_non_string_type(self):
-        response = self.client.post(
-            reverse("create-support-ticket"),
-            data=json.dumps({"tipo": ["PASS"], "codigo": "SEC-PASS-123456"}),
-            content_type="application/json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-
     def test_password_ticket_resets_student_password_and_records_secretary(self):
         self.client.force_login(self.student)
-        response = self.client.post(
-            reverse("create-support-ticket"),
-            data=json.dumps(
-                {
-                    "tipo": "PASS",
-                    "codigo": "SEC-PASS-123456",
-                    "correo": self.student.email,
-                }
-            ),
-            content_type="application/json",
+        TicketAtencion.objects.create(
+            codigo="SEC-PASS-123456", tipo=TicketAtencion.Tipo.PASSWORD,
+            estudiante=self.student,
         )
-        self.assertEqual(response.status_code, 201)
         ticket = TicketAtencion.objects.get(codigo="SEC-PASS-123456")
         self.assertEqual(ticket.estado, TicketAtencion.Estado.PENDIENTE)
 
@@ -462,18 +411,10 @@ class AuthenticationAndAuthoringTests(TestCase):
         )
 
     def test_user_lookup_ticket_shows_account_and_resolves(self):
-        response = self.client.post(
-            reverse("create-support-ticket"),
-            data=json.dumps(
-                {
-                    "tipo": "USER",
-                    "codigo": "SEC-USER-739182",
-                    "correo": self.student.email,
-                }
-            ),
-            content_type="application/json",
+        TicketAtencion.objects.create(
+            codigo="SEC-USER-739182", tipo=TicketAtencion.Tipo.USER,
+            estudiante=self.student,
         )
-        self.assertEqual(response.status_code, 201)
         ticket = TicketAtencion.objects.get(codigo="SEC-USER-739182")
         secretary = User.objects.create_superuser(
             username="secretary",
@@ -516,19 +457,10 @@ class AuthenticationAndAuthoringTests(TestCase):
             percentage=80,
         )
         self.client.force_login(self.student)
-        response = self.client.post(
-            reverse("create-support-ticket"),
-            data=json.dumps(
-                {
-                    "tipo": "EXAM",
-                    "codigo": f"SEC-EXAM-{exam.pk}-0966504938",
-                    "identificacion": "0966504938",
-                    "intento_id": attempt.pk,
-                }
-            ),
-            content_type="application/json",
+        TicketAtencion.objects.create(
+            codigo=f"SEC-EXAM-{exam.pk}-0966504938", tipo=TicketAtencion.Tipo.EXAM,
+            estudiante=self.student, intento=attempt,
         )
-        self.assertEqual(response.status_code, 201)
         ticket = TicketAtencion.objects.get(codigo=f"SEC-EXAM-{exam.pk}-0966504938")
         secretary = User.objects.create_superuser(
             username="secretary",
@@ -921,36 +853,6 @@ class AuthenticationAndAuthoringTests(TestCase):
 
         with self.assertRaises(ValidationError):
             exam.save()
-
-    def test_proctor_ticket_creation_via_api(self):
-        exam = Exam.objects.create(
-            teacher=self.teacher,
-            materia=self.materia,
-            curso=self.curso,
-            title="Examen proctoring API",
-            duration_minutes=30,
-            available_from=timezone.now(),
-        )
-        attempt = Attempt.objects.create(
-            exam=exam,
-            student=self.student,
-            started_at=timezone.now(),
-        )
-        self.client.force_login(self.student)
-        response = self.client.post(
-            reverse("create-support-ticket"),
-            data=json.dumps(
-                {
-                    "tipo": "PROCTOR",
-                    "codigo": f"SEC-PROCTOR-{attempt.pk}-99",
-                }
-            ),
-            content_type="application/json",
-        )
-        self.assertEqual(response.status_code, 201)
-        ticket = TicketAtencion.objects.get(codigo=f"SEC-PROCTOR-{attempt.pk}-99")
-        self.assertEqual(ticket.tipo, TicketAtencion.Tipo.PROCTOR)
-        self.assertEqual(ticket.intento, attempt)
 
     def test_report_download_generates_pdf_on_demand_when_missing(self):
         import tempfile

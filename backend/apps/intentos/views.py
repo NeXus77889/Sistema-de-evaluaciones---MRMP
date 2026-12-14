@@ -9,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.evaluaciones.models import Exam, Option, Question
+from apps.evaluaciones.models import Exam, Question
 from apps.intentos.models import NON_STRIKE_KINDS, Answer, Attempt, Incident, strike_incidents
 from apps.intentos.services import finish_attempt
 from apps.monitoreo.network import get_client_ip
@@ -20,7 +20,14 @@ logger = logging.getLogger(__name__)
 
 class AnswerInput(serializers.Serializer):
     question_id = serializers.IntegerField(min_value=1)
-    option_id = serializers.IntegerField(min_value=1, allow_null=True)
+    option_id = serializers.IntegerField(min_value=1, allow_null=True, required=False)
+    option_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, max_length=12
+    )
+    pairs = serializers.DictField(
+        child=serializers.IntegerField(min_value=1), required=False
+    )
+    text = serializers.CharField(required=False, allow_blank=True, max_length=10000, trim_whitespace=False)
 
 
 class IncidentInput(serializers.Serializer):
@@ -66,6 +73,19 @@ def create_report_safely(attempt):
         logger.exception("No se pudo generar o enviar el informe del intento %s", attempt.pk)
 
 
+def question_is_complete(question, options):
+    qtype = question.question_type
+    if qtype == Question.Type.OPEN:
+        return True
+    if qtype == Question.Type.MATCHING:
+        rights = [option.match_text.strip().lower() for option in options]
+        return len(options) >= 2 and all(rights) and len(set(rights)) == len(rights)
+    correct = sum(option.is_correct for option in options)
+    if qtype == Question.Type.MULTIPLE:
+        return len(options) >= 3 and correct >= 1
+    return len(options) >= 2 and correct == 1
+
+
 def ordered_questions(attempt):
     """Preguntas del intento, con opciones en `ordered_options`.
 
@@ -106,8 +126,7 @@ class StartAttemptView(APIView):
         if not exam.questions.exists():
             raise ValidationError("La evaluación todavía no tiene preguntas.")
         for question in exam.questions.prefetch_related("options"):
-            options = list(question.options.all())
-            if len(options) < 2 or sum(option.is_correct for option in options) != 1:
+            if not question_is_complete(question, list(question.options.all())):
                 raise ValidationError("La evaluación contiene una pregunta incompleta.")
 
         without_camera = request.data.get("without_camera") is True
@@ -163,9 +182,37 @@ class AttemptStateView(APIView):
             if changed:
                 create_report_safely(attempt)
         questions = ordered_questions(attempt)
-        saved = dict(
-            Answer.objects.filter(attempt=attempt).values_list("question_id", "selected_option_id")
-        )
+        saved = {a.question_id: a for a in Answer.objects.filter(attempt=attempt)}
+        payload = []
+        for question in questions:
+            answer = saved.get(question.pk)
+            response = answer.response if answer and isinstance(answer.response, dict) else {}
+            item = {
+                "id": question.pk,
+                "text": question.text,
+                "position": question.position,
+                "type": question.question_type,
+                "selected_option_id": answer.selected_option_id if answer else None,
+                "selected_option_ids": response.get("options", []),
+                "pairs": response.get("pairs", {}),
+                "text_answer": response.get("text", ""),
+                "answered": bool(answer and _has_answer(question, answer)),
+            }
+            if question.question_type == Question.Type.MATCHING:
+                item["options"] = [
+                    {"id": o.pk, "text": o.text, "position": o.position} for o in question.ordered_options
+                ]
+                # Columna derecha mezclada de forma estable: no revela el emparejamiento.
+                rights = [{"id": o.pk, "text": o.match_text} for o in question.ordered_options]
+                random.Random(f"der-{attempt.pk}-{question.pk}").shuffle(rights)
+                item["match_options"] = rights
+            elif question.question_type == Question.Type.OPEN:
+                item["options"] = []
+            else:
+                item["options"] = [
+                    {"id": o.pk, "text": o.text, "position": o.position} for o in question.ordered_options
+                ]
+            payload.append(item)
         return Response(
             {
                 "attempt_id": attempt.pk,
@@ -174,21 +221,21 @@ class AttemptStateView(APIView):
                 "deadline": attempt.deadline,
                 # El navegador cuenta desde aquí: el reloj de la computadora puede estar mal.
                 "remaining_seconds": max(0, int((attempt.deadline - timezone.now()).total_seconds())),
-                "questions": [
-                    {
-                        "id": question.pk,
-                        "text": question.text,
-                        "position": question.position,
-                        "options": [
-                            {"id": option.pk, "text": option.text, "position": option.position}
-                            for option in question.ordered_options
-                        ],
-                        "selected_option_id": saved.get(question.pk),
-                    }
-                    for question in questions
-                ],
+                "questions": payload,
             }
         )
+
+
+def _has_answer(question, answer):
+    response = answer.response if isinstance(answer.response, dict) else {}
+    qtype = question.question_type
+    if qtype == Question.Type.SINGLE:
+        return answer.selected_option_id is not None
+    if qtype == Question.Type.MULTIPLE:
+        return bool(response.get("options"))
+    if qtype == Question.Type.MATCHING:
+        return bool(response.get("pairs"))
+    return bool(str(response.get("text", "")).strip())
 
 
 class AttemptIncidentCountView(APIView):
@@ -221,14 +268,37 @@ class SaveAnswerView(APIView):
                 Attempt.objects.select_for_update(), pk=attempt_id, student=request.user
             )
             require_active(attempt)
-            question = get_object_or_404(Question, pk=values["question_id"], exam=attempt.exam)
-            option = None
-            if values["option_id"] is not None:
-                option = get_object_or_404(Option, pk=values["option_id"], question=question)
+            question = get_object_or_404(
+                Question.objects.prefetch_related("options"), pk=values["question_id"], exam=attempt.exam
+            )
+            options = list(question.options.all())
+            ids = {option.pk for option in options}
+            defaults = {"selected_option": None, "response": None, "points_awarded": None}
+            qtype = question.question_type
+            if qtype == Question.Type.SINGLE:
+                option_id = values.get("option_id")
+                if option_id is not None and option_id not in ids:
+                    raise ValidationError("Opción no válida.")
+                defaults["selected_option_id"] = option_id
+                defaults.pop("selected_option")
+            elif qtype == Question.Type.MULTIPLE:
+                chosen = list(dict.fromkeys(values.get("option_ids", [])))
+                if not set(chosen) <= ids:
+                    raise ValidationError("Opción no válida.")
+                defaults["response"] = {"options": chosen}
+            elif qtype == Question.Type.MATCHING:
+                pairs = {}
+                for left, right in values.get("pairs", {}).items():
+                    if not str(left).isdigit() or int(left) not in ids or right not in ids:
+                        raise ValidationError("Relación no válida.")
+                    pairs[str(int(left))] = right
+                if len(set(pairs.values())) != len(pairs):
+                    raise ValidationError("Cada elemento de la derecha solo puede usarse una vez.")
+                defaults["response"] = {"pairs": pairs}
+            else:
+                defaults["response"] = {"text": values.get("text", "")}
             Answer.objects.update_or_create(
-                attempt=attempt,
-                question=question,
-                defaults={"selected_option": option},
+                attempt=attempt, question=question, defaults=defaults
             )
         return Response({"saved": True})
 

@@ -205,6 +205,12 @@ class Exam(models.Model):
 
 
 class Question(models.Model):
+    class Type(models.TextChoices):
+        SINGLE = "single", "Selección única"
+        MULTIPLE = "multiple", "Selección múltiple"
+        MATCHING = "matching", "Relación (emparejar)"
+        OPEN = "open", "Criterio / reflexiva (revisión del docente)"
+
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="questions")
     text = models.TextField()
     points = models.DecimalField(
@@ -214,6 +220,7 @@ class Question(models.Model):
         validators=[MinValueValidator(0.01)],
     )
     position = models.PositiveSmallIntegerField(default=1)
+    question_type = models.CharField(max_length=10, choices=Type.choices, default=Type.SINGLE)
 
     class Meta:
         ordering = ["position", "id"]
@@ -230,6 +237,9 @@ class Option(models.Model):
     question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name="options")
     text = models.CharField(max_length=1000)
     is_correct = models.BooleanField(default=False)
+    # Solo para preguntas de relación: `text` es el elemento de la izquierda y
+    # `match_text` el elemento de la derecha con el que debe emparejarse.
+    match_text = models.CharField(max_length=1000, blank=True, default="")
     position = models.PositiveSmallIntegerField(default=1)
 
     class Meta:

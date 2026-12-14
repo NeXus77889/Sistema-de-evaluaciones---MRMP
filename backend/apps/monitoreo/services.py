@@ -16,6 +16,9 @@ EVENT_WEIGHTS = {
     Incident.Kind.DEVICE_DISABLED: int(getattr(settings, "PROCTOR_WEIGHT_DEVICE_DISABLED", 14)),
     Incident.Kind.FACE_MISSING: int(getattr(settings, "PROCTOR_WEIGHT_FACE_MISSING", 10)),
     Incident.Kind.PHONE_DETECTED: int(getattr(settings, "PROCTOR_WEIGHT_PHONE_DETECTED", 20)),
+    Incident.Kind.MULTIPLE_SCREENS: int(getattr(settings, "PROCTOR_WEIGHT_MULTIPLE_SCREENS", 10)),
+    Incident.Kind.COPY_ATTEMPT: int(getattr(settings, "PROCTOR_WEIGHT_COPY_ATTEMPT", 4)),
+    Incident.Kind.CAPTURE_ATTEMPT: int(getattr(settings, "PROCTOR_WEIGHT_CAPTURE_ATTEMPT", 12)),
 }
 MAX_DURATION_POINTS_PER_EVENT = 20
 DURATION_POINTS_PER_30_SECONDS = 1

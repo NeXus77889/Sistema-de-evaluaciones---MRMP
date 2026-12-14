@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator
 from django.db import models
 from django.db.models import Q
 
@@ -26,6 +26,8 @@ class Attempt(models.Model):
     # Solo se llena cuando la evaluación tiene activada la detección de IPs cercanas.
     ip_address = models.GenericIPAddressField(null=True, blank=True, verbose_name="IP al iniciar")
     without_camera = models.BooleanField(default=False, verbose_name="Rendido sin cámara")
+    # True mientras haya respuestas abiertas (criterio/reflexiva) sin calificar por el docente.
+    pending_review = models.BooleanField(default=False, verbose_name="Pendiente de revisión del docente")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -60,6 +62,11 @@ class Answer(models.Model):
         blank=True,
         related_name="selected_answers",
     )
+    # Selección múltiple: {"options": [ids]}; relación: {"pairs": {"<id izq>": <id der>}};
+    # criterio/reflexiva: {"text": "..."}. La selección única usa `selected_option`.
+    response = models.JSONField(null=True, blank=True)
+    points_awarded = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    teacher_feedback = models.TextField(blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -81,6 +88,9 @@ class Incident(models.Model):
         DEVICE_DISABLED = "device_disabled", "Cámara o micrófono desactivado"
         FACE_MISSING = "face_missing", "Rostro no detectado"
         PHONE_DETECTED = "phone_detected", "Teléfono detectado"
+        MULTIPLE_SCREENS = "multiple_screens", "Varias pantallas conectadas"
+        COPY_ATTEMPT = "copy_attempt", "Intento de copiar, pegar o abrir menú"
+        CAPTURE_ATTEMPT = "capture_attempt", "Intento de captura de pantalla"
 
     class Severity(models.TextChoices):
         LOW = "low", "Baja"
@@ -110,7 +120,13 @@ class Incident(models.Model):
 # Detecciones automáticas por cámara: se registran y puntúan en el informe, pero no suman
 # a las 3 infracciones que retiran al estudiante ni generan tickets, porque pueden dar
 # falsos positivos.
-NON_STRIKE_KINDS = frozenset({Incident.Kind.PHONE_DETECTED, Incident.Kind.FACE_MISSING})
+NON_STRIKE_KINDS = frozenset({
+    Incident.Kind.PHONE_DETECTED,
+    Incident.Kind.FACE_MISSING,
+    Incident.Kind.MULTIPLE_SCREENS,
+    Incident.Kind.COPY_ATTEMPT,
+    Incident.Kind.CAPTURE_ATTEMPT,
+})
 
 
 def strike_incidents(attempt):

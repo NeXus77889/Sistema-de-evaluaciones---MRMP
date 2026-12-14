@@ -6,7 +6,6 @@ from apps.core.views import (
     SignOutView,
     admin_toggle_aprobacion_evaluacion,
     admin_toggle_parcial,
-    create_support_ticket,
     dashboard,
     exam_delete,
     exam_edit,
@@ -17,6 +16,7 @@ from apps.core.views import (
     report_download,
     review_incident,
     result_detail,
+    attempt_grade,
     ticket_attention,
     ticket_password,
     ticket_user_info,
@@ -42,7 +42,6 @@ urlpatterns = [
         AccountPasswordChangeView.as_view(),
         name="password-change-legacy",
     ),
-    path("api/tickets/", create_support_ticket, name="create-support-ticket"),
     path("secretaria/ticket/atender/", ticket_attention, name="ticket-attention"),
     path(
         "secretaria/ticket/<int:ticket_id>/contrasena/",
@@ -66,6 +65,7 @@ urlpatterns = [
     path("evaluacion/<int:exam_id>/preparar/", exam_launch, name="exam-launch"),
     path("intento/<int:attempt_id>/realizar/", exam_runner, name="exam-runner"),
     path("intento/<int:attempt_id>/resultado/", result_detail, name="result-detail"),
+    path("intento/<int:attempt_id>/calificar/", attempt_grade, name="attempt-grade"),
     path("intento/<int:attempt_id>/informe/", report_download, name="report-download"),
     path("incidencias/<int:incident_id>/revisar/", review_incident, name="review-incident"),
     # Módulo de Tareas y Entregas (Docente)

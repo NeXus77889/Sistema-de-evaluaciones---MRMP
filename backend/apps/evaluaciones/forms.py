@@ -10,9 +10,7 @@ from apps.evaluaciones.models import (
     Curso,
     EntregaTarea,
     Exam,
-    InsumoCalificacion,
     Materia,
-    RegistroCalificacion,
     Tarea,
 )
 from apps.evaluaciones.widgets import GroupedCourseCheckboxSelectMultiple
@@ -291,30 +289,3 @@ class EntregaTareaForm(forms.ModelForm):
         return validar_archivo_tarea(archivo)
 
 
-class CalificarEntregaForm(forms.ModelForm):
-    class Meta:
-        model = EntregaTarea
-        fields = ["calificacion", "retroalimentacion"]
-        widgets = {
-            "calificacion": forms.NumberInput(attrs={"step": "0.01", "min": "0", "max": "10"}),
-            "retroalimentacion": forms.Textarea(attrs={"rows": 3, "placeholder": "Observaciones y retroalimentación institucional..."}),
-        }
-
-
-class InsumoCalificacionForm(forms.ModelForm):
-    class Meta:
-        model = InsumoCalificacion
-        fields = ["curso", "materia", "nombre", "tipo", "trimestre", "parcial", "periodo", "ponderacion", "publicado"]
-        widgets = {
-            "ponderacion": forms.NumberInput(attrs={"step": "0.01", "min": "0.01", "max": "100"}),
-            "periodo": forms.TextInput(attrs={"placeholder": "Ej: Trimestre 1 - Parcial 1"}),
-        }
-
-    def __init__(self, *args, docente=None, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.docente = docente
-        if docente:
-            if not (docente.is_superuser or getattr(docente, "rol", "") == "ADMIN"):
-                assignments = AsignacionDocente.objects.filter(docente=docente, activo=True)
-                self.fields["curso"].queryset = Curso.objects.filter(asignaciones__in=assignments).distinct()
-                self.fields["materia"].queryset = Materia.objects.filter(asignaciones__in=assignments).distinct()

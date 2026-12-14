@@ -7,13 +7,14 @@ from django.core.mail import EmailMessage
 from django.db import transaction
 from django.utils import timezone
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_LEFT
+from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from apps.intentos.models import Attempt
+from apps.intentos.review import build_behavior_summary, build_review
 from apps.monitoreo.network import find_nearby_attempts, network_of
 from apps.monitoreo.services import assess_attempt
 from apps.reportes.models import AttemptReport
@@ -127,7 +128,7 @@ def build_pdf(attempt, include_network=None):
         ["Estudiante", student_name, "Identificación", attempt.student.identification or "No registrada"],
         ["Docente", teacher_name, "Evaluación", attempt.exam.title],
         ["Inicio", started, "Finalización", submitted],
-        ["Calificación", str(attempt.score), "Respuestas correctas", f"{attempt.percentage}%"],
+        ["Calificación", f"{attempt.score}" + (" (parcial)" if attempt.pending_review else ""), "Porcentaje", f"{attempt.percentage}%"],
         ["Nivel de sospecha", assessment.level, "Puntuación", f"{assessment.score}/100"],
         [
             "Cámara y micrófono", "Sin cámara (autorizado)" if attempt.without_camera else "Requeridos",
@@ -155,6 +156,75 @@ def build_pdf(attempt, include_network=None):
         f"{Incident_label(kind)}: {count}" for kind, count in sorted(assessment.by_kind.items())
     ) or "Sin incidencias registradas."
     story.extend([Paragraph("Conteo por tipo", styles["SectionHeading"]), Paragraph(by_kind, styles["BodyText"])])
+    behavior = build_behavior_summary(attempt)
+    story.append(Paragraph("Comportamiento durante la evaluación", styles["SectionHeading"]))
+    behavior_rows = [
+        ["Duración del intento", behavior["exam_time"], "Salidas del navegador", str(behavior["away_count"])],
+        ["Tiempo total fuera", behavior["away_total"] + (f" ({behavior['away_percent']}%)" if behavior["away_percent"] is not None else ""), "Salida más larga", behavior["away_longest"]],
+        ["Varias pantallas detectadas", str(behavior["multiple_screens"]), "Salidas de pantalla completa", str(behavior["fullscreen_exits"])],
+        ["Intentos de copiar/pegar", str(behavior["copy_attempts"]), "Intentos de captura", str(behavior["capture_attempts"])],
+        ["Fallas de cámara/micrófono", str(behavior["device_events"]), "Teléfono / rostro ausente", f"{behavior['phone_detected']} / {behavior['face_missing']}"],
+    ]
+    behavior_table = Table(behavior_rows, colWidths=[44 * mm, 44 * mm, 44 * mm, 44 * mm])
+    behavior_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#edf3f0")),
+        ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#edf3f0")),
+        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#d4ddd9")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.append(behavior_table)
+    story.append(Paragraph(
+        "Limitación técnica: un navegador no puede listar programas abiertos ni detectar grabadores de "
+        "pantalla externos. Solo observa pérdida de foco, pestañas ocultas, salidas de pantalla completa, "
+        "varias pantallas conectadas, intentos de copiar o capturar y el estado de cámara y micrófono.",
+        styles["SmallCell"],
+    ))
+    story.append(Paragraph("Detalle de respuestas", styles["SectionHeading"]))
+    review = build_review(attempt)
+    answer_rows = [["N.º", "Pregunta", "Respuesta del estudiante", "Respuesta correcta", "Puntos", "Estado"]]
+    status_colors = {
+        "correct": "#e3f4ea", "partial": "#fff6dd", "wrong": "#fde8e8",
+        "unanswered": "#eeeeee", "pending": "#e8f0fb",
+    }
+    answer_styles = []
+    for index, item in enumerate(review, start=1):
+        points = "—" if item.points is None else f"{item.points:g}"
+        answer_rows.append([
+            str(item.number),
+            Paragraph(escape(item.question.text[:600]) + f"<br/><i>{escape(item.type_label)}</i>", styles["SmallCell"]),
+            Paragraph(escape(item.student_answer[:900] or "Sin responder"), styles["SmallCell"]),
+            Paragraph(escape(item.correct_answer[:900]), styles["SmallCell"]),
+            f"{points} / {item.max_points:g}",
+            Paragraph(item.status_label + (f"<br/>{escape(item.feedback[:300])}" if item.feedback else ""), styles["SmallCell"]),
+        ])
+        answer_styles.append(("BACKGROUND", (5, index), (5, index), colors.HexColor(status_colors[item.status])))
+    answers_table = Table(answer_rows, colWidths=[9 * mm, 48 * mm, 42 * mm, 40 * mm, 14 * mm, 23 * mm], repeatRows=1)
+    answers_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#173b35")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#d4ddd9")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        *answer_styles,
+    ]))
+    story.append(answers_table)
+    wrong = [item for item in review if item.status in ("wrong", "partial", "unanswered")]
+    story.append(Paragraph(
+        f"Resumen: {sum(i.status == 'correct' for i in review)} correctas, "
+        f"{sum(i.status == 'partial' for i in review)} parciales, {sum(i.status == 'wrong' for i in review)} incorrectas, "
+        f"{sum(i.status == 'unanswered' for i in review)} sin responder, "
+        f"{sum(i.status == 'pending' for i in review)} pendientes de revisión del docente. "
+        f"Preguntas a repasar: {', '.join(str(i.number) for i in wrong) or 'ninguna'}.",
+        styles["BodyText"],
+    ))
     story.append(Paragraph("Cronología de incidencias", styles["SectionHeading"]))
     rows = [["Fecha y hora", "Tipo", "Duración", "Gravedad", "Descripción"]]
     for event in events:
@@ -184,7 +254,7 @@ def build_pdf(attempt, include_network=None):
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
     story.append(event_table)
-    if {"phone_detected", "face_missing"} & set(assessment.by_kind):
+    if {"phone_detected", "face_missing", "multiple_screens"} & set(assessment.by_kind):
         story.append(Spacer(1, 3 * mm))
         story.append(Paragraph(
             "Las incidencias «Teléfono detectado» y «Rostro no detectado» provienen del análisis "

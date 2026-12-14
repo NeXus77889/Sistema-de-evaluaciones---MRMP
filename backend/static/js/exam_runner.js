@@ -175,9 +175,14 @@
       renderIncidentCount(result.incident_count ?? result.focus_offense_count);
       if (result.counts_as_strike === false) {
         warning.hidden = false;
-        warning.textContent = kind === "phone_detected"
-          ? "Se detectó un teléfono frente a la cámara. Queda registrado en el informe del docente."
-          : "No se te ve en la cámara. Mantente frente a ella durante la evaluación.";
+        const notes = {
+          phone_detected: "Se detectó un teléfono frente a la cámara. Queda registrado en el informe del docente.",
+          face_missing: "No se te ve en la cámara. Mantente frente a ella durante la evaluación.",
+          multiple_screens: "Se detectaron varias pantallas conectadas. Queda registrado en el informe del docente.",
+          copy_attempt: "Copiar, pegar y el menú contextual están bloqueados durante la evaluación. Queda registrado.",
+          capture_attempt: "Las capturas de pantalla no están permitidas. Queda registrado en el informe del docente.",
+        };
+        warning.textContent = notes[kind] || "Queda registrado en el informe del docente.";
         window.setTimeout(() => { if (lock.hidden) warning.hidden = true; }, 8000);
         return;
       }
@@ -305,36 +310,249 @@
     if (attemptId && !finished && !shell.hidden && !document.fullscreenElement) sendIncident("fullscreen_exit");
   });
 
+  /*
+   * Señales que un navegador SÍ puede ver (no puede listar programas ni grabadores externos):
+   * varias pantallas conectadas, intentos de copiar/pegar/menú contextual y teclas de captura.
+   * Se registran como incidencias informativas; no retiran al estudiante por sí solas.
+   */
+  const lastSent = {};
+  function throttled(kind, seconds) {
+    const now = Date.now();
+    if (lastSent[kind] && now - lastSent[kind] < seconds * 1000) return false;
+    lastSent[kind] = now;
+    return true;
+  }
+  const examActive = () => Boolean(attemptId && !finished && !shell.hidden);
+
+  function checkScreens() {
+    if (!examActive()) return;
+    if (window.screen && window.screen.isExtended === true && throttled("multiple_screens", 120)) {
+      sendIncident("multiple_screens");
+    }
+  }
+  window.setInterval(checkScreens, 5000);
+  if (window.screen && "onchange" in window.screen) window.screen.addEventListener("change", checkScreens);
+
+  for (const name of ["copy", "cut", "paste", "contextmenu", "dragstart", "drop"]) {
+    document.addEventListener(name, (event) => {
+      if (!examActive()) return;
+      event.preventDefault();
+      if (throttled("copy_attempt", 10)) sendIncident("copy_attempt");
+    });
+  }
+  document.addEventListener("keydown", (event) => {
+    if (!examActive()) return;
+    const key = (event.key || "").toLowerCase();
+    const ctrl = event.ctrlKey || event.metaKey;
+    if (key === "printscreen" || (event.metaKey && event.shiftKey && key === "s") || (ctrl && event.shiftKey && key === "s")) {
+      if (throttled("capture_attempt", 10)) sendIncident("capture_attempt");
+    } else if (ctrl && ["c", "v", "x", "p", "u"].includes(key) && event.target.tagName !== "TEXTAREA") {
+      event.preventDefault();
+      if (throttled("copy_attempt", 10)) sendIncident("copy_attempt");
+    } else if (event.key === "F12" || (ctrl && event.shiftKey && ["i", "j", "c"].includes(key))) {
+      event.preventDefault();
+    }
+  });
+  document.addEventListener("keyup", (event) => {
+    if (examActive() && event.key === "PrintScreen" && throttled("capture_attempt", 10)) sendIncident("capture_attempt");
+  });
+
+  const drafts = new Map();     // borradores locales por pregunta (múltiple, relación, abierta)
+  const saveTimers = new Map();
+
+  function draftOf(question) {
+    if (!drafts.has(question.id)) {
+      drafts.set(question.id, {
+        options: new Set((question.selected_option_ids || []).map(Number)),
+        pairs: { ...(question.pairs || {}) },
+        text: question.text_answer || "",
+      });
+    }
+    return drafts.get(question.id);
+  }
+
+  function draftIsAnswered(question) {
+    const draft = draftOf(question);
+    if (question.type === "multiple") return draft.options.size > 0;
+    if (question.type === "matching") return Object.keys(draft.pairs).length > 0;
+    if (question.type === "open") return draft.text.trim().length > 0;
+    return answers.has(question.id);
+  }
+
+  function payloadOf(question) {
+    const draft = draftOf(question);
+    if (question.type === "multiple") return { option_ids: [...draft.options] };
+    if (question.type === "matching") return { pairs: draft.pairs };
+    return { text: draft.text };
+  }
+
+  function scheduleSave(question, delay) {
+    window.clearTimeout(saveTimers.get(question.id));
+    document.querySelector("#save-status").textContent = "Cambios sin guardar…";
+    saveTimers.set(question.id, window.setTimeout(() => persist(question), delay));
+  }
+
+  async function persist(question) {
+    window.clearTimeout(saveTimers.get(question.id));
+    saveTimers.delete(question.id);
+    const saveStatus = document.querySelector("#save-status");
+    try {
+      const response = await fetch(`/api/evaluaciones/intento/${attemptId}/respuesta/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+        body: JSON.stringify({ question_id: question.id, ...payloadOf(question) }),
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error("save failed");
+      saveStatus.textContent = "Respuesta guardada.";
+      refreshNav();
+      return true;
+    } catch (_) {
+      saveStatus.textContent = "No se guardó. Comprueba tu conexión; se reintentará al editar.";
+      return false;
+    }
+  }
+
+  // Guarda lo pendiente de la pregunta actual antes de avanzar o entregar.
+  async function flushPending() {
+    const pending = questions.filter((question) => saveTimers.has(question.id));
+    await Promise.all(pending.map((question) => persist(question)));
+  }
+
+  function refreshNav() {
+    document.querySelectorAll("#question-nav button").forEach((button, index) => {
+      button.classList.toggle("is-current", index === currentIndex);
+      button.classList.toggle("is-answered", draftIsAnswered(questions[index]));
+      button.disabled = index < currentIndex || lock.hidden === false;
+    });
+  }
+
   function renderQuestion() {
     const question = questions[currentIndex];
     if (!question) return;
     document.querySelector("#question-progress").textContent = `Pregunta ${currentIndex + 1} de ${questions.length}`;
     document.querySelector("#question-number").textContent = String(currentIndex + 1).padStart(2, "0");
     document.querySelector("#question-text").textContent = question.text;
+    const locked = lock.hidden === false;
+    const legend = {
+      single: "Selecciona una respuesta",
+      multiple: "Selecciona todas las respuestas correctas",
+      matching: "Relaciona cada elemento con su pareja",
+      open: "Escribe tu respuesta",
+    }[question.type] || "Responde";
     const options = document.querySelector("#answer-options");
     options.replaceChildren();
-    for (const option of question.options) {
-      const label = document.createElement("label");
-      label.className = "answer-option";
-      const radio = document.createElement("input");
-      radio.type = "radio";
-      radio.name = `question-${question.id}`;
-      radio.value = option.id;
-      radio.checked = answers.get(question.id) === option.id;
-      radio.disabled = answers.has(question.id) || lock.hidden === false;
-      const text = document.createElement("span");
-      text.textContent = option.text;
-      radio.addEventListener("change", () => saveAnswer(question.id, option.id));
-      label.append(radio, text);
-      options.append(label);
+    const legendEl = document.createElement("legend");
+    legendEl.className = "sr-only";
+    legendEl.textContent = legend;
+    options.append(legendEl);
+    const hint = document.createElement("p");
+    hint.className = "muted";
+    hint.textContent = legend + ".";
+    options.append(hint);
+    const draft = draftOf(question);
+
+    if (question.type === "single") {
+      for (const option of question.options) {
+        const label = document.createElement("label");
+        label.className = "answer-option";
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = `question-${question.id}`;
+        radio.value = option.id;
+        radio.checked = answers.get(question.id) === option.id;
+        radio.disabled = answers.has(question.id) || locked;
+        const text = document.createElement("span");
+        text.textContent = option.text;
+        radio.addEventListener("change", () => saveAnswer(question.id, option.id));
+        label.append(radio, text);
+        options.append(label);
+      }
+    } else if (question.type === "multiple") {
+      for (const option of question.options) {
+        const label = document.createElement("label");
+        label.className = "answer-option";
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = draft.options.has(option.id);
+        box.disabled = locked;
+        const text = document.createElement("span");
+        text.textContent = option.text;
+        box.addEventListener("change", () => {
+          if (box.checked) draft.options.add(option.id); else draft.options.delete(option.id);
+          scheduleSave(question, 700);
+          refreshNav();
+        });
+        label.append(box, text);
+        options.append(label);
+      }
+    } else if (question.type === "matching") {
+      const selects = [];
+      const syncChoices = () => {
+        const used = new Set(Object.values(draft.pairs).map(Number));
+        for (const select of selects) {
+          for (const choice of select.options) {
+            if (!choice.value) continue;
+            choice.disabled = used.has(Number(choice.value)) && select.value !== choice.value;
+          }
+        }
+      };
+      for (const left of question.options) {
+        const row = document.createElement("div");
+        row.className = "match-row";
+        const name = document.createElement("span");
+        name.textContent = left.text;
+        const select = document.createElement("select");
+        select.disabled = locked;
+        select.setAttribute("aria-label", `Pareja de: ${left.text}`);
+        const empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = "— Elige la pareja —";
+        select.append(empty);
+        for (const right of question.match_options) {
+          const choice = document.createElement("option");
+          choice.value = String(right.id);
+          choice.textContent = right.text;
+          select.append(choice);
+        }
+        select.value = draft.pairs[left.id] ? String(draft.pairs[left.id]) : "";
+        select.addEventListener("change", () => {
+          if (select.value) draft.pairs[left.id] = Number(select.value); else delete draft.pairs[left.id];
+          syncChoices();
+          scheduleSave(question, 500);
+          refreshNav();
+        });
+        selects.push(select);
+        row.append(name, select);
+        options.append(row);
+      }
+      syncChoices();
+    } else {
+      const area = document.createElement("textarea");
+      area.className = "answer-text";
+      area.maxLength = 10000;
+      area.placeholder = "Escribe aquí tu respuesta…";
+      area.value = draft.text;
+      area.disabled = locked;
+      area.autocomplete = "off";
+      area.spellcheck = true;
+      area.addEventListener("input", () => {
+        draft.text = area.value;
+        scheduleSave(question, 2000);
+        refreshNav();
+      });
+      options.append(area);
     }
+
     document.querySelector("#previous-question").disabled = true;
-    document.querySelector("#next-question").disabled = currentIndex === questions.length - 1 || lock.hidden === false;
-    document.querySelectorAll("#question-nav button").forEach((button, index) => {
-      button.classList.toggle("is-current", index === currentIndex);
-      button.classList.toggle("is-answered", answers.has(questions[index].id));
-      button.disabled = index < currentIndex || lock.hidden === false;
-    });
+    document.querySelector("#next-question").disabled = currentIndex === questions.length - 1 || locked;
+    refreshNav();
+  }
+
+  async function goTo(index) {
+    await flushPending();
+    currentIndex = index;
+    renderQuestion();
   }
 
   async function saveAnswer(questionId, optionId) {
@@ -399,6 +617,7 @@
     const submit = document.querySelector("#submit-exam");
     if (submit) submit.disabled = true;
     try {
+      await flushPending();
       const response = await fetch(`/api/evaluaciones/intento/${attemptId}/entregar/`, {
         method: "POST",
         headers: { "X-CSRFToken": csrf },
@@ -436,7 +655,7 @@
     }
     attemptId = id;
     questions = state.questions;
-    answers = new Map(questions.filter((question) => question.selected_option_id).map((question) => [question.id, question.selected_option_id]));
+    answers = new Map(questions.filter((question) => question.type === "single" && question.selected_option_id).map((question) => [question.id, question.selected_option_id]));
     deadline = Date.now() + state.remaining_seconds * 1000;
     const nav = document.querySelector("#question-nav");
     questions.forEach((question, index) => {
@@ -446,12 +665,11 @@
       button.setAttribute("aria-label", `Ir a pregunta ${index + 1}`);
       button.addEventListener("click", () => {
         if (index < currentIndex || lock.hidden === false) return;
-        currentIndex = index;
-        renderQuestion();
+        goTo(index);
       });
       nav.append(button);
     });
-    document.querySelector("#next-question").addEventListener("click", () => { currentIndex = Math.min(questions.length - 1, currentIndex + 1); renderQuestion(); });
+    document.querySelector("#next-question").addEventListener("click", () => { goTo(Math.min(questions.length - 1, currentIndex + 1)); });
     const submitButton = document.querySelector("#submit-exam");
     const submitLabel = submitButton.textContent;
     let confirmHandle;

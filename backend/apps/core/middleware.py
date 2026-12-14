@@ -13,7 +13,6 @@ class ForcePasswordChangeMiddleware:
         allowed_paths = {
             reverse("password-change"),
             reverse("logout"),
-            reverse("create-support-ticket"),
         }
         if (
             user.is_authenticated

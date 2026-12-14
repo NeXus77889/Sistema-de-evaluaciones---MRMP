@@ -349,128 +349,6 @@ def _group_by_subject(items, exam_getter=lambda item: item):
 
 
 @require_POST
-def create_support_ticket(request):
-    # Endpoint público (el estudiante que olvidó su clave no puede iniciar sesión):
-    # se limita por IP para que nadie llene el panel de secretaría con tickets.
-    ip_key = f"ticket-rate:{request.META.get('REMOTE_ADDR', '')}"
-    cache.add(ip_key, 0, 3600)
-    try:
-        if cache.incr(ip_key) > 20:
-            return JsonResponse({"error": "Demasiadas solicitudes. Inténtalo más tarde."}, status=429)
-    except ValueError:
-        cache.set(ip_key, 1, 3600)
-    try:
-        payload = json.loads(request.body)
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return JsonResponse({"error": "Solicitud inválida."}, status=400)
-    if not isinstance(payload, dict):
-        return JsonResponse({"error": "Solicitud inválida."}, status=400)
-
-    kind = payload.get("tipo")
-    code = str(payload.get("codigo", "")).strip().upper()
-    identification = re.sub(r"\D", "", str(payload.get("identificacion", "")))
-    contact_email = str(payload.get("correo", "")).strip().lower()
-    patterns = {
-        "PASS": r"^SEC-PASS-\d{6,40}$",
-        "USER": r"^SEC-USER-\d{6}$",
-        "EXAM": r"^SEC-EXAM-\d+-\d{6,40}$",
-        "PROCTOR": r"^SEC-PROCTOR-\d+-\d+$",
-    }
-    if not isinstance(kind, str) or kind not in patterns or not re.fullmatch(patterns[kind], code):
-        return JsonResponse({"error": "Tipo o código de atención inválido."}, status=400)
-    if contact_email:
-        from django.core.validators import validate_email
-
-        try:
-            validate_email(contact_email)
-        except ValidationError:
-            return JsonResponse({"error": "El correo no es válido."}, status=400)
-
-    student = None
-    attempt = None
-    if kind == "PASS":
-        if identification and code != f"SEC-PASS-{identification}":
-            return JsonResponse({"error": "La cédula no coincide con el código."}, status=400)
-        if not identification and not contact_email:
-            return JsonResponse(
-                {"error": "Indica una cédula o correo para localizar la cuenta."},
-                status=400,
-            )
-        if identification:
-            student = User.objects.filter(
-                Q(identification=identification) | Q(username=identification),
-                rol=User.Role.STUDENT,
-            ).first()
-        elif contact_email:
-            student = User.objects.filter(
-                email__iexact=contact_email,
-                rol=User.Role.STUDENT,
-            ).first()
-    elif kind == "USER":
-        if not contact_email:
-            return JsonResponse({"error": "Indica el correo registrado."}, status=400)
-        student = User.objects.filter(
-            email__iexact=contact_email,
-            rol=User.Role.STUDENT,
-        ).first()
-    elif kind == "PROCTOR":
-        match = re.fullmatch(r"SEC-PROCTOR-(\d+)-(\d+)", code)
-        if not match:
-            return JsonResponse({"error": "Código de proctoring no válido."}, status=400)
-        attempt_id, _incident_id = match.groups()
-        # Solo el propio estudiante puede abrir el ticket de su incidencia (antes cualquiera
-        # sin sesión podía crear tickets o comprobar qué intentos existen).
-        if not request.user.is_authenticated or request.user.rol != User.Role.STUDENT:
-            return JsonResponse({"error": "Debes iniciar sesión como estudiante."}, status=403)
-        attempt = Attempt.objects.filter(pk=attempt_id, student=request.user).first()
-        if attempt is None:
-            return JsonResponse({"error": "No se encontró el intento asociado a la incidencia."}, status=404)
-        student = attempt.student
-    else:
-        if not request.user.is_authenticated or request.user.rol != User.Role.STUDENT:
-            return JsonResponse({"error": "Debes iniciar sesión como estudiante."}, status=403)
-        match = re.fullmatch(r"SEC-EXAM-(\d+)-(\d{6,40})", code)
-        exam_id, code_identification = match.groups()
-        attempt_id = str(payload.get("intento_id", ""))
-        if not attempt_id.isdecimal():
-            return JsonResponse({"error": "El intento indicado no es válido."}, status=400)
-        student_identification = re.sub(r"\D", "", request.user.identification)
-        if code_identification != student_identification:
-            return JsonResponse({"error": "La cédula del código no coincide."}, status=400)
-        attempt = Attempt.objects.filter(
-            pk=attempt_id,
-            exam_id=exam_id,
-            student=request.user,
-        ).first()
-        if attempt is None:
-            return JsonResponse({"error": "El intento no existe para esta cuenta."}, status=404)
-        student = request.user
-
-    ticket = TicketAtencion.objects.filter(
-        codigo=code,
-        tipo=kind,
-        estado=TicketAtencion.Estado.PENDIENTE,
-        estudiante=student,
-        intento=attempt,
-        correo_contacto=contact_email,
-    ).order_by("-creado_en", "-pk").first()
-    created = ticket is None
-    if created:
-        ticket = TicketAtencion.objects.create(
-            codigo=code,
-            tipo=kind,
-            correo_contacto=contact_email,
-            estudiante=student,
-            intento=attempt,
-            creado_por=request.user if request.user.is_authenticated else None,
-        )
-    return JsonResponse(
-        {"ticket_id": ticket.pk, "codigo": ticket.codigo},
-        status=201 if created else 200,
-    )
-
-
-@require_POST
 @login_required
 def ticket_attention(request):
     if not _is_secretary(request.user):
@@ -933,11 +811,13 @@ def exam_edit(request, exam_id=None):
                         text=question_data["text"],
                         points=question_data["points"],
                         position=position,
+                        question_type=question_data["type"],
                     )
                     Option.objects.bulk_create([
                         Option(
                             question=question,
                             text=option["text"],
+                            match_text=option["match"],
                             is_correct=option["correct"],
                             position=option_position,
                         )
@@ -951,7 +831,11 @@ def exam_edit(request, exam_id=None):
         {
             "text": question.text,
             "points": str(question.points),
-            "options": [{"text": option.text, "correct": option.is_correct} for option in question.options.all()],
+            "type": question.question_type,
+            "options": [
+                {"text": option.text, "correct": option.is_correct, "match": option.match_text}
+                for option in question.options.all()
+            ],
         }
         for question in questions
     ]
@@ -995,9 +879,16 @@ def validate_question_data(data):
             raise ValueError("El puntaje debe ser numérico.") from error
         if not points.is_finite() or points <= 0 or points > 99999:
             raise ValueError("El puntaje debe ser mayor que cero y menor que 100000.")
+        qtype = str(question.get("type", "single"))
+        if qtype not in Question.Type.values:
+            raise ValueError("Tipo de pregunta no válido.")
+        if qtype == Question.Type.OPEN:
+            validated.append({"text": text, "points": points, "type": qtype, "options": []})
+            continue
         options = question.get("options")
-        if not isinstance(options, list) or not 2 <= len(options) <= 12:
-            raise ValueError("Cada pregunta requiere entre 2 y 12 opciones.")
+        minimum = 3 if qtype == Question.Type.MULTIPLE else 2
+        if not isinstance(options, list) or not minimum <= len(options) <= 12:
+            raise ValueError(f"Cada pregunta de este tipo requiere entre {minimum} y 12 opciones.")
         clean_options = []
         for option in options:
             if not isinstance(option, dict):
@@ -1005,10 +896,26 @@ def validate_question_data(data):
             option_text = str(option.get("text", "")).strip()
             if not option_text or len(option_text) > 1000:
                 raise ValueError("Cada opción requiere texto de hasta 1000 caracteres.")
-            clean_options.append({"text": option_text, "correct": option.get("correct") is True})
-        if sum(option["correct"] for option in clean_options) != 1:
-            raise ValueError("Cada pregunta debe tener exactamente una respuesta correcta.")
-        validated.append({"text": text, "points": points, "options": clean_options})
+            match_text = ""
+            if qtype == Question.Type.MATCHING:
+                match_text = str(option.get("match", "")).strip()
+                if not match_text or len(match_text) > 1000:
+                    raise ValueError("Cada pareja de la pregunta de relación requiere ambos textos.")
+            clean_options.append({
+                "text": option_text,
+                "match": match_text,
+                "correct": option.get("correct") is True and qtype != Question.Type.MATCHING,
+            })
+        correct = sum(option["correct"] for option in clean_options)
+        if qtype == Question.Type.SINGLE and correct != 1:
+            raise ValueError("Cada pregunta de selección única debe tener exactamente una respuesta correcta.")
+        if qtype == Question.Type.MULTIPLE and correct < 1:
+            raise ValueError("Cada pregunta de selección múltiple debe tener al menos una respuesta correcta.")
+        if qtype == Question.Type.MATCHING:
+            rights = [option["match"].lower() for option in clean_options]
+            if len(set(rights)) != len(rights):
+                raise ValueError("En una pregunta de relación, los elementos de la derecha no pueden repetirse.")
+        validated.append({"text": text, "points": points, "type": qtype, "options": clean_options})
     return validated
 
 
@@ -1102,7 +1009,65 @@ def result_detail(request, attempt_id):
     if not (is_admin or is_teacher or is_visible_student):
         raise Http404
     incidents = attempt.incidents.all()
-    return render(request, "estudiante/result.html", {"attempt": attempt, "incidents": incidents})
+    from apps.intentos.review import build_behavior_summary, build_review
+
+    show_behavior = is_admin or is_teacher
+    return render(
+        request,
+        "estudiante/result.html",
+        {
+            "attempt": attempt,
+            "incidents": incidents,
+            "review": build_review(attempt),
+            "behavior": build_behavior_summary(attempt),
+            "show_behavior": show_behavior,
+            "can_grade": is_teacher and attempt.status == Attempt.Status.SUBMITTED,
+        },
+    )
+
+
+@login_required
+def attempt_grade(request, attempt_id):
+    """El docente califica manualmente las preguntas de criterio/reflexivas."""
+    attempt = get_object_or_404(
+        Attempt.objects.select_related("exam", "student", "exam__teacher"),
+        pk=attempt_id,
+        exam__teacher=request.user,
+        status=Attempt.Status.SUBMITTED,
+    )
+    from apps.intentos.review import build_review
+    from apps.intentos.services import grade_open_answers
+
+    open_items = [item for item in build_review(attempt) if item.question.question_type == "open" and item.answer]
+    if request.method == "POST":
+        grades = {}
+        for item in open_items:
+            raw = request.POST.get(f"points_{item.answer.pk}", "").strip().replace(",", ".")
+            if raw == "":
+                continue
+            try:
+                value = Decimal(raw)
+            except InvalidOperation:
+                messages.error(request, f"Puntaje no válido en la pregunta {item.number}.")
+                return redirect("attempt-grade", attempt_id=attempt.pk)
+            if not value.is_finite() or value < 0 or value > item.max_points:
+                messages.error(request, f"El puntaje de la pregunta {item.number} debe estar entre 0 y {item.max_points:g}.")
+                return redirect("attempt-grade", attempt_id=attempt.pk)
+            grades[item.answer.pk] = (value, request.POST.get(f"feedback_{item.answer.pk}", "").strip())
+        grade_open_answers(attempt.pk, grades)
+        try:
+            from django.core.files.base import ContentFile
+            from apps.reportes.models import AttemptReport
+            from apps.reportes.services import build_pdf
+
+            attempt.refresh_from_db()
+            report, _ = AttemptReport.objects.get_or_create(attempt=attempt)
+            report.pdf.save(f"informe_intento_{attempt.pk}.pdf", ContentFile(build_pdf(attempt)), save=True)
+        except Exception:
+            pass
+        messages.success(request, "Calificaciones guardadas. El informe se actualizó.")
+        return redirect("result-detail", attempt_id=attempt.pk)
+    return render(request, "docente/attempt_grade.html", {"attempt": attempt, "items": open_items})
 
 
 @login_required

@@ -21,24 +21,55 @@
     return button;
   }
 
-  function addOption(optionList, radioGroup, value = "", correct = false) {
+  const TYPE_LABELS = {
+    single: "Selección única",
+    multiple: "Selección múltiple",
+    matching: "Relación (emparejar)",
+    open: "Criterio / reflexiva (la califica el docente)",
+  };
+  const TYPE_HELP = {
+    single: "Marca con el círculo la única respuesta correcta.",
+    multiple: "Marca con el recuadro todas las respuestas correctas (mínimo 3 opciones). Da puntaje parcial y descuenta las incorrectas.",
+    matching: "Escribe cada pareja: elemento de la izquierda y su pareja de la derecha. El estudiante las verá mezcladas. Puntaje proporcional a las parejas correctas.",
+    open: "El estudiante escribe su respuesta. Debes revisarla y calificarla manualmente desde los resultados.",
+  };
+
+  function addOption(optionList, radioGroup, type, option = {}) {
     const row = document.createElement("div");
     row.className = "option-row";
-    const radio = document.createElement("input");
-    radio.type = "radio";
-    radio.name = radioGroup;
-    radio.checked = correct;
-    radio.setAttribute("aria-label", "Marcar como respuesta correcta");
+    row.dataset.type = type;
+    if (type === "single" || type === "multiple") {
+      const mark = document.createElement("input");
+      mark.type = type === "single" ? "radio" : "checkbox";
+      if (type === "single") mark.name = radioGroup;
+      mark.className = "option-mark";
+      mark.checked = Boolean(option.correct);
+      mark.setAttribute("aria-label", "Marcar como respuesta correcta");
+      row.append(mark);
+    }
     const text = document.createElement("input");
     text.type = "text";
+    text.className = "option-text";
     text.maxLength = 1000;
-    text.placeholder = "Texto de la opción";
-    text.value = value;
+    text.placeholder = type === "matching" ? "Elemento (izquierda)" : "Texto de la opción";
+    text.value = option.text || "";
     text.required = true;
+    row.append(text);
+    if (type === "matching") {
+      const match = document.createElement("input");
+      match.type = "text";
+      match.className = "option-match";
+      match.maxLength = 1000;
+      match.placeholder = "Pareja (derecha)";
+      match.value = option.match || "";
+      match.required = true;
+      row.append(match);
+    }
+    const minimum = type === "multiple" ? 3 : 2;
     const remove = makeButton("Quitar", "remove-option", () => {
-      if (optionList.children.length > 2) row.remove();
+      if (optionList.children.length > minimum) row.remove();
     });
-    row.append(radio, text, remove);
+    row.append(remove);
     optionList.append(row);
   }
 
@@ -50,8 +81,18 @@
     header.className = "question-card-head";
     const title = document.createElement("strong");
     title.textContent = "Pregunta";
+    const typeSelect = document.createElement("select");
+    typeSelect.className = "question-type";
+    typeSelect.setAttribute("aria-label", "Tipo de respuesta");
+    for (const [value, label] of Object.entries(TYPE_LABELS)) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      typeSelect.append(option);
+    }
+    typeSelect.value = TYPE_LABELS[data.type] ? data.type : "single";
     const remove = makeButton("Eliminar pregunta", "remove-question", () => card.remove());
-    header.append(title, remove);
+    header.append(title, typeSelect, remove);
 
     const fields = document.createElement("div");
     fields.className = "question-input-row";
@@ -69,16 +110,42 @@
     points.setAttribute("aria-label", "Puntaje de la pregunta");
     points.required = true;
 
+    const help = document.createElement("p");
+    help.className = "muted question-type-help";
     const optionList = document.createElement("div");
     optionList.className = "option-list";
-    for (const option of data.options || [{}, {}]) addOption(optionList, radioGroup, option.text, option.correct);
     const add = makeButton("Añadir opción", "", () => {
-      if (optionList.children.length < 12) addOption(optionList, radioGroup);
+      if (optionList.children.length < 12) addOption(optionList, radioGroup, typeSelect.value);
     });
-    card.append(header, fields, optionList, add);
+
+    function rebuild(previous = []) {
+      const type = typeSelect.value;
+      help.textContent = TYPE_HELP[type];
+      optionList.replaceChildren();
+      optionList.hidden = add.hidden = type === "open";
+      if (type === "open") return;
+      const base = previous.length ? previous : [{}, {}];
+      const wanted = Math.max(base.length, type === "multiple" ? 3 : 2);
+      for (let i = 0; i < wanted; i++) addOption(optionList, radioGroup, type, base[i] || {});
+      if (type === "single") {
+        const marks = [...optionList.querySelectorAll(".option-mark")];
+        if (marks.filter((mark) => mark.checked).length > 1) marks.forEach((mark, i) => { mark.checked = i === marks.findIndex((m) => m.checked); });
+      }
+    }
+    typeSelect.addEventListener("change", () => rebuild(readOptions(optionList)));
+    rebuild(data.options);
+    card.append(header, fields, help, optionList, add);
     fields.append(prompt, points);
     list.append(card);
     refreshQuestionNumbers();
+  }
+
+  function readOptions(optionList) {
+    return [...optionList.querySelectorAll(".option-row")].map((row) => ({
+      text: row.querySelector(".option-text").value.trim(),
+      match: row.querySelector(".option-match")?.value.trim() || "",
+      correct: Boolean(row.querySelector(".option-mark")?.checked),
+    }));
   }
 
   function refreshQuestionNumbers() {
@@ -194,17 +261,21 @@
     const questions = [];
     for (const card of list.querySelectorAll(".question-card")) {
       const [prompt, points] = card.querySelectorAll(".question-input-row input");
-      const options = [...card.querySelectorAll(".option-row")].map((row) => ({
-        text: row.querySelector("input[type=text]").value.trim(),
-        correct: row.querySelector("input[type=radio]").checked,
-      }));
-      if (!prompt.value.trim() || options.length < 2 || options.filter((option) => option.correct).length !== 1) {
+      const type = card.querySelector(".question-type").value;
+      const options = type === "open" ? [] : readOptions(card.querySelector(".option-list"));
+      const correct = options.filter((option) => option.correct).length;
+      let problem = "";
+      if (!prompt.value.trim()) problem = "Escribe el enunciado de cada pregunta.";
+      else if (type === "single" && (options.length < 2 || correct !== 1)) problem = "Selección única: al menos dos opciones y exactamente una correcta.";
+      else if (type === "multiple" && (options.length < 3 || correct < 1)) problem = "Selección múltiple: al menos tres opciones y una o más correctas.";
+      else if (type === "matching" && (options.length < 2 || options.some((o) => !o.text || !o.match))) problem = "Relación: al menos dos parejas completas.";
+      if (problem) {
         event.preventDefault();
-        error.textContent = "Completa cada pregunta con al menos dos opciones y exactamente una respuesta correcta.";
+        error.textContent = problem;
         card.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
-      questions.push({ text: prompt.value.trim(), points: points.value, options });
+      questions.push({ text: prompt.value.trim(), points: points.value, type, options });
     }
     if (!questions.length) {
       event.preventDefault();

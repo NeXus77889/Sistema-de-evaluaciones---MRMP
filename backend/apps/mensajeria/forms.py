@@ -4,7 +4,6 @@ from apps.evaluaciones.models import AsignacionDocente, Curso
 from .models import (
     Mensaje,
     ESTUDIANTE_PUEDE_ESCRIBIR_A_ADMINISTRATIVOS,
-    validar_adjunto_mensajeria,
 )
 
 User = get_user_model()

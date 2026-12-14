@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Calificar · {{ attempt.exam.title }}{% endblock %}
+{% block content %}
+<div class="page-heading"><div><span class="eyebrow">Revisión manual · {{ attempt.exam.title }}</span><h1>{{ attempt.student.get_full_name|default:attempt.student.username }}</h1><p>Califica las respuestas de criterio o reflexivas. El puntaje no puede superar el valor de la pregunta.</p></div><a class="button button-outline" href="{% url 'result-detail' attempt.pk %}">Volver al resultado</a></div>
+{% if not items %}<p class="empty-state">Esta evaluación no tiene preguntas de criterio con respuesta.</p>{% else %}
+<form method="post" class="form-card">
+  {% csrf_token %}
+  {% for item in items %}
+  <section class="data-section">
+    <h2>Pregunta {{ item.number }} <small class="muted">· {{ item.max_points|floatformat:"-2" }} pts</small></h2>
+    <p>{{ item.question.text }}</p>
+    <p><strong>Respuesta del estudiante:</strong></p>
+    <blockquote style="white-space: pre-wrap; border-left: 3px solid #173b35; padding-left: 12px; margin: 0 0 12px;">{{ item.student_answer|default:"(sin responder)" }}</blockquote>
+    <label>Puntaje (0 – {{ item.max_points|floatformat:"-2" }})
+      <input type="number" step="0.01" min="0" max="{{ item.max_points|stringformat:'s' }}" name="points_{{ item.answer.pk }}" value="{% if item.answer.points_awarded != None %}{{ item.answer.points_awarded|stringformat:'s' }}{% endif %}">
+    </label>
+    <label>Comentario para el estudiante (opcional)
+      <textarea name="feedback_{{ item.answer.pk }}" rows="2" maxlength="2000">{{ item.feedback }}</textarea>
+    </label>
+  </section>
+  {% endfor %}
+  <div class="form-actions"><button class="button button-primary" type="submit">Guardar calificaciones</button></div>
+</form>
+{% endif %}
+{% endblock %}

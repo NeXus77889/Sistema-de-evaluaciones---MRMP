@@ -4,16 +4,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models, transaction
-from django.http import FileResponse, Http404, HttpResponseForbidden, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.evaluaciones.academic import course_sort_key, format_course_name
+from apps.evaluaciones.academic import course_sort_key
 from apps.evaluaciones.forms import (
-    CalificarEntregaForm,
     EntregaTareaForm,
-    InsumoCalificacionForm,
     TareaForm,
 )
 from apps.evaluaciones.grading import (
