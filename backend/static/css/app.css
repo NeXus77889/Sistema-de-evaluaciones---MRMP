@@ -706,3 +706,6 @@ body { overflow-x: clip; max-width: 100vw; }
 /* La cámara flotante no debe tapar los botones: se reserva su columna y espacio para desplazarse. */
 .exam-shell:has(.exam-camera-preview) { margin-bottom: 200px; }
 .exam-shell:has(.exam-camera-preview) .exam-submit-row { padding-right: min(220px, 30vw); }
+
+.submission-retired { border: 2px solid #b42318; background: #fef3f2; border-radius: 12px; padding: 24px; }
+.submission-retired h2 { color: #b42318; }

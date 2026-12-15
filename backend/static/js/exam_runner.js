@@ -195,7 +195,7 @@
         warning.textContent = `Se registró la incidencia ${result.security_ticket_code}.`;
       }
       if (result.auto_submitted) {
-        await finishExam(true, "Evaluación entregada automáticamente por tres infracciones.");
+        await finishExam(true, "RETIRADA");
       }
     } catch (error) {
       warning.hidden = false;
@@ -629,10 +629,14 @@
       shell.innerHTML = "";
       const done = document.createElement("div");
       done.className = "submission-complete";
+      const retired = automatic && automaticTitle === "RETIRADA";
       const title = document.createElement("h2");
-      title.textContent = automatic ? automaticTitle : "Evaluación entregada";
+      title.textContent = retired ? "Evaluación retirada por tres infracciones" : automatic ? automaticTitle : "Evaluación entregada";
       const copy = document.createElement("p");
-      copy.textContent = "Tu intento quedó registrado correctamente.";
+      copy.textContent = retired
+        ? "Cometiste las 3 infracciones permitidas, por lo que tu evaluación fue retirada y entregada automáticamente al docente. Si deseas apelar, acércate a Inspección."
+        : "Tu intento quedó registrado correctamente.";
+      if (retired) { done.setAttribute("role", "alert"); done.classList.add("submission-retired"); }
       const back = document.createElement("a");
       back.className = "button button-primary";
       back.href = "/";
