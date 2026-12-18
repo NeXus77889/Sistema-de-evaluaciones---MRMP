@@ -62,6 +62,12 @@
           <a class="nav-link{% if 'calificacion' in request.resolver_match.url_name %} is-active{% endif %}" href="{% url 'estudiante-calificaciones-boletin' %}">Mis Calificaciones</a>
         {% endif %}
 
+        <div class="sidebar-section-title">Avisos</div>
+        <a class="nav-link{% if request.resolver_match.app_name == 'notificaciones' %} is-active{% endif %}" href="{% url 'notificaciones:lista' %}">
+          <span>Notificaciones</span>
+          {% if notificaciones_no_leidas %}<span class="badge-unread" style="margin-left: auto; background: #ef4444; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px;" title="{{ notificaciones_no_leidas }} sin leer">{{ notificaciones_no_leidas }}</span>{% endif %}
+        </a>
+
         <div class="sidebar-section-title">Mensajería</div>
         <a class="nav-link{% if request.resolver_match.app_name == 'mensajeria' or '/mensajes/' in request.path %} is-active{% endif %}" href="{% url 'mensajeria:inbox' %}">
           <span>Mensajería</span>
