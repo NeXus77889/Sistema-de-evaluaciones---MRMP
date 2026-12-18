@@ -113,3 +113,7 @@ Las señales del navegador son indicadores que requieren revisión contextual. N
 ## Configuración sensible
 
 No publiques `.env`, informes privados, volcados de base de datos ni credenciales SMTP. En producción, sirve el sitio sobre HTTPS, configura `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, cookies seguras y almacenamiento privado para PDFs. El servidor de desarrollo de Django no es para producción.
+
+## Licencia
+
+Software propietario. Copyright (c) 2026 Samuel Bazurto. **Todos los derechos reservados.** El código es visible, pero ejecutarlo, instalarlo, copiarlo, modificarlo, distribuirlo o usarlo para evaluar a personas requiere una autorización escrita y firmada del autor (y el pago que en ella se pacte). Consulta los términos completos en [LICENSE](LICENSE).

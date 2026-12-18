@@ -1,0 +1,147 @@
+LICENCIA PROPIETARIA — TODOS LOS DERECHOS RESERVADOS
+
+Sistema de evaluaciones con proctoring web — "Sistema de evaluaciones - MRMP"
+Copyright (c) 2026 Samuel Bazurto. Todos los derechos reservados.
+
+Esta NO es una licencia de código abierto. Que el código fuente sea visible en un
+repositorio público no concede ningún permiso de uso.
+
+--------------------------------------------------------------------------------
+1. DEFINICIONES
+--------------------------------------------------------------------------------
+
+"Software": el sistema "Sistema de evaluaciones - MRMP", incluyendo su código fuente,
+código compilado, plantillas, hojas de estilo, scripts, migraciones de base de datos,
+documentación, diseño, estructura, nombres y cualquier versión, copia o derivado.
+
+"Titular": Samuel Bazurto, autor y titular de los derechos sobre el Software.
+
+"Autorización Escrita": documento firmado por el Titular, de forma manuscrita o con
+firma electrónica verificable, que identifica a la persona o institución autorizada
+(el "Licenciatario"), el alcance del uso permitido (por ejemplo, institución, número
+de instalaciones, número de usuarios, plazo y finalidad) y la contraprestación
+económica acordada.
+
+--------------------------------------------------------------------------------
+2. PROPIEDAD
+--------------------------------------------------------------------------------
+
+El Software es propiedad exclusiva del Titular y está protegido por las leyes de
+propiedad intelectual aplicables, incluido en el Ecuador el Código Orgánico de la
+Economía Social de los Conocimientos, Creatividad e Innovación, y por los tratados
+internacionales vigentes. Ningún derecho se transfiere ni se licencia, expresa o
+implícitamente, salvo el que conste en una Autorización Escrita.
+
+--------------------------------------------------------------------------------
+3. USOS QUE REQUIEREN AUTORIZACIÓN ESCRITA
+--------------------------------------------------------------------------------
+
+Sin una Autorización Escrita vigente está prohibido, para cualquier persona o
+institución, con o sin fines de lucro, incluidos colegios, escuelas, universidades,
+empresas, entidades públicas, estudiantes y docentes:
+
+a) Ejecutar, instalar, desplegar o alojar el Software en cualquier servidor,
+   computadora o servicio en la nube, incluso para pruebas, pilotos o demostraciones.
+b) Usar el Software para evaluar, calificar, supervisar o gestionar a estudiantes,
+   docentes o cualquier otra persona.
+c) Copiar, reproducir, modificar, adaptar, traducir o crear obras derivadas.
+d) Distribuir, publicar, ceder, vender, alquilar, prestar o sublicenciar el Software
+   o cualquier parte de él.
+e) Ofrecer el Software o su funcionalidad como servicio a terceros.
+f) Extraer partes del Software para incorporarlas a otros proyectos o productos.
+g) Retirar o alterar avisos de autoría, derechos de autor o de licencia.
+h) Descompilar o aplicar ingeniería inversa, salvo en la medida en que la ley
+   aplicable lo permita expresamente y no pueda excluirse por contrato.
+
+--------------------------------------------------------------------------------
+4. LO ÚNICO PERMITIDO SIN AUTORIZACIÓN
+--------------------------------------------------------------------------------
+
+Se permite únicamente leer y consultar el código fuente tal como se muestra en el
+repositorio público, con fines personales de estudio o de evaluación del trabajo del
+Titular, sin ejecutarlo ni utilizarlo conforme a la sección 3. Las facultades que la
+plataforma de alojamiento del repositorio otorgue por sus propios términos de
+servicio (por ejemplo, ver o bifurcar el repositorio dentro de esa plataforma) no
+constituyen una autorización para ejecutar o usar el Software.
+
+El Titular puede, a su sola discreción, mostrar o demostrar el Software
+públicamente.
+
+--------------------------------------------------------------------------------
+5. CÓMO SE OBTIENE LA AUTORIZACIÓN
+--------------------------------------------------------------------------------
+
+La autorización se solicita al Titular (sección 12) y solo existe cuando consta en
+una Autorización Escrita firmada. No constituyen autorización: el silencio, la
+tolerancia del Titular, el acceso técnico al código, su publicación en un
+repositorio, una conversación verbal, un mensaje informal o el pago parcial no
+documentado. El uso comercial o institucional está sujeto al pago pactado en la
+Autorización Escrita. Toda Autorización Escrita es personal e intransferible, salvo
+pacto expreso.
+
+--------------------------------------------------------------------------------
+6. COMPONENTES DE TERCEROS
+--------------------------------------------------------------------------------
+
+El Software utiliza componentes de terceros (entre otros, Django, Django REST
+Framework, ReportLab, TensorFlow.js y COCO-SSD). Cada uno conserva su propia
+licencia. Esta licencia no modifica los derechos que esas licencias otorgan sobre
+dichos componentes, y no se extiende a ellos.
+
+--------------------------------------------------------------------------------
+7. CONTRIBUCIONES
+--------------------------------------------------------------------------------
+
+Quien aporte código, texto o diseño al Software declara tener derecho a hacerlo y,
+salvo pacto escrito distinto con el Titular, otorga al Titular una licencia mundial,
+perpetua, irrevocable y gratuita para usar, modificar y sublicenciar esa
+contribución como parte del Software.
+
+--------------------------------------------------------------------------------
+8. DATOS PERSONALES
+--------------------------------------------------------------------------------
+
+Quien opere el Software con autorización es el único responsable del tratamiento de
+los datos personales de sus usuarios (identificación, correos, calificaciones,
+informes y señales de supervisión), y debe cumplir la normativa de protección de
+datos aplicable, incluida en el Ecuador la Ley Orgánica de Protección de Datos
+Personales. El Titular no accede ni es responsable de los datos de instalaciones que
+no administre.
+
+--------------------------------------------------------------------------------
+9. SIN GARANTÍA Y LIMITACIÓN DE RESPONSABILIDAD
+--------------------------------------------------------------------------------
+
+EL SOFTWARE SE PROPORCIONA "TAL CUAL", SIN GARANTÍA DE NINGUNA CLASE, EXPRESA O
+IMPLÍCITA, INCLUIDAS LAS DE COMERCIABILIDAD, IDONEIDAD PARA UN FIN PARTICULAR Y NO
+INFRACCIÓN. Las señales de supervisión (proctoring) son indicadores que requieren
+revisión humana: no prueban plagio y no deben usarse como única base para sancionar.
+En la máxima medida permitida por la ley, el Titular no será responsable de daños
+directos, indirectos, incidentales o consecuentes derivados del uso o de la
+imposibilidad de usar el Software, salvo lo que una Autorización Escrita disponga.
+
+--------------------------------------------------------------------------------
+10. TERMINACIÓN
+--------------------------------------------------------------------------------
+
+Cualquier uso fuera de esta licencia es una infracción. Ante una infracción, o al
+vencer o terminar una Autorización Escrita, cesa de inmediato todo derecho de uso y
+debe eliminarse toda copia, instalación y dato derivado del Software en poder del
+infractor, sin perjuicio de las acciones civiles, administrativas y penales que
+correspondan, incluida la reclamación de daños y perjuicios y de las ganancias
+obtenidas con el uso no autorizado.
+
+--------------------------------------------------------------------------------
+11. LEY APLICABLE Y SEPARABILIDAD
+--------------------------------------------------------------------------------
+
+Esta licencia se rige por las leyes de la República del Ecuador y, para cualquier
+controversia, las partes se someten a los jueces competentes de ese país. Si alguna
+disposición se declara inválida, las demás seguirán vigentes.
+
+--------------------------------------------------------------------------------
+12. CONTACTO PARA SOLICITAR AUTORIZACIÓN
+--------------------------------------------------------------------------------
+
+Samuel Bazurto — https://github.com/NeXus77889
+(escribe a través de ese perfil para solicitar una Autorización Escrita).
