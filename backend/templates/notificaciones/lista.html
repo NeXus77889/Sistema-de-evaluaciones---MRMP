@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Notificaciones{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <span class="eyebrow">Avisos del sistema</span>
+    <h1>Notificaciones</h1>
+    <p>Tareas, calificaciones y evaluaciones que requieren tu atención.</p>
+  </div>
+  <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+    {% if solo_no_leidas %}
+      <a class="button button-outline" href="{% url 'notificaciones:lista' %}">Ver todas</a>
+    {% else %}
+      <a class="button button-outline" href="{% url 'notificaciones:lista' %}?filtro=no_leidas">Solo no leídas</a>
+    {% endif %}
+    {% if notificaciones_no_leidas %}
+      <form method="post" action="{% url 'notificaciones:marcar-todas' %}" style="margin: 0;">
+        {% csrf_token %}
+        <button type="submit" class="button button-primary">Marcar todas como leídas</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<section class="data-section">
+  {% for n in pagina %}
+    <form method="post" action="{% url 'notificaciones:abrir' n.pk %}" style="margin: 0;">
+      {% csrf_token %}
+      <button type="submit" style="display: block; width: 100%; text-align: left; cursor: pointer; border: 0; border-bottom: 1px solid #e2e8f0; padding: 0.9rem 1.25rem; font: inherit; color: inherit; background: {% if n.leida %}transparent{% else %}#f0fdf4{% endif %};">
+        <span style="display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+          <strong style="{% if n.leida %}font-weight: 500;{% endif %}">
+            {% if not n.leida %}<span aria-hidden="true" style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #16a34a; margin-right: 0.5rem;"></span>{% endif %}{{ n.titulo }}
+          </strong>
+          <small style="color: #64748b;">{{ n.creada_en|date:"d/m/Y H:i" }}</small>
+        </span>
+        {% if n.mensaje %}<span style="display: block; margin-top: 0.25rem; color: #475569; font-size: 0.9rem;">{{ n.mensaje }}</span>{% endif %}
+        <small style="color: #94a3b8;">{{ n.get_tipo_display }}</small>
+      </button>
+    </form>
+  {% empty %}
+    <p style="padding: 2rem; text-align: center; color: #64748b;">
+      {% if solo_no_leidas %}No tienes notificaciones pendientes.{% else %}Aún no tienes notificaciones.{% endif %}
+    </p>
+  {% endfor %}
+</section>
+
+{% if pagina.has_other_pages %}
+  <nav style="display: flex; gap: 0.75rem; justify-content: center; align-items: center; margin-top: 1rem;" aria-label="Paginación">
+    {% if pagina.has_previous %}
+      <a class="button button-outline" href="?page={{ pagina.previous_page_number }}{% if solo_no_leidas %}&filtro=no_leidas{% endif %}">Anterior</a>
+    {% endif %}
+    <span style="color: #64748b;">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+    {% if pagina.has_next %}
+      <a class="button button-outline" href="?page={{ pagina.next_page_number }}{% if solo_no_leidas %}&filtro=no_leidas{% endif %}">Siguiente</a>
+    {% endif %}
+  </nav>
+{% endif %}
+{% endblock %}

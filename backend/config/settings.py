@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "apps.reportes.apps.ReportesConfig",
     "apps.core.apps.CoreConfig",
     "apps.mensajeria.apps.MensajeriaConfig",
+    "apps.notificaciones.apps.NotificacionesConfig",
 ]
 
 MIDDLEWARE = [
@@ -87,6 +88,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "apps.mensajeria.context_processors.unread_mensajes_count",
                 "apps.core.context_processors.evaluaciones_admin_context",
+                "apps.notificaciones.context_processors.notificaciones_no_leidas",
             ]
         },
     }
