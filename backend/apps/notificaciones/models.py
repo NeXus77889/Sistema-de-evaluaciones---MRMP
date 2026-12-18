@@ -11,6 +11,8 @@ class Notificacion(models.Model):
         EVALUACION_APROBADA = "EVALUACION_APROBADA", "Evaluación aprobada"
         EVALUACION_DISPONIBLE = "EVALUACION_DISPONIBLE", "Evaluación disponible"
         EVALUACION_RETIRO = "EVALUACION_RETIRO", "Retiro por incidencias"
+        REVISION_SOLICITADA = "REVISION_SOLICITADA", "Revisión de nota solicitada"
+        REVISION_RESPONDIDA = "REVISION_RESPONDIDA", "Revisión de nota respondida"
         GENERAL = "GENERAL", "General"
 
     usuario = models.ForeignKey(

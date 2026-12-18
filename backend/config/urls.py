@@ -12,5 +12,6 @@ urlpatterns = [
     path("", include("apps.core.urls")),
     path("mensajes/", include("apps.mensajeria.urls")),
     path("notificaciones/", include("apps.notificaciones.urls")),
+    path("calificaciones/", include("apps.revisiones.urls")),
     path("api/evaluaciones/", include("apps.intentos.urls")),
 ]

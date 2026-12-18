@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "apps.core.apps.CoreConfig",
     "apps.mensajeria.apps.MensajeriaConfig",
     "apps.notificaciones.apps.NotificacionesConfig",
+    "apps.revisiones.apps.RevisionesConfig",
 ]
 
 MIDDLEWARE = [
@@ -69,6 +70,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.revisiones.middleware.UsuarioActualMiddleware",
     "apps.core.middleware.ForcePasswordChangeMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",

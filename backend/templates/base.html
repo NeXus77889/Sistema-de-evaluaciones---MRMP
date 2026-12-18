@@ -61,6 +61,12 @@
         {% elif request.user.rol == 'ESTUDIANTE' %}
           <a class="nav-link{% if 'calificacion' in request.resolver_match.url_name %} is-active{% endif %}" href="{% url 'estudiante-calificaciones-boletin' %}">Mis Calificaciones</a>
         {% endif %}
+        {% if request.user.rol == 'ADMIN' or request.user.rol == 'DOCENTE' %}
+          <a class="nav-link{% if request.resolver_match.url_name == 'bandeja' %} is-active{% endif %}" href="{% url 'revisiones:bandeja' %}">Solicitudes de revisión</a>
+          <a class="nav-link{% if request.resolver_match.url_name == 'historial' %} is-active{% endif %}" href="{% url 'revisiones:historial' %}">Historial de notas</a>
+        {% elif request.user.rol == 'ESTUDIANTE' %}
+          <a class="nav-link{% if request.resolver_match.url_name == 'mis-revisiones' %} is-active{% endif %}" href="{% url 'revisiones:mis-revisiones' %}">Revisión de notas</a>
+        {% endif %}
 
         <div class="sidebar-section-title">Avisos</div>
         <a class="nav-link{% if request.resolver_match.app_name == 'notificaciones' %} is-active{% endif %}" href="{% url 'notificaciones:lista' %}">
