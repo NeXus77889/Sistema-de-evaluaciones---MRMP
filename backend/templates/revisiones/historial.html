@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Historial de notas{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <span class="eyebrow">Auditoría</span>
+    <h1>Historial de notas</h1>
+    <p>Cada nota registrada, modificada o eliminada queda aquí con quién la cambió y cuándo.</p>
+  </div>
+</div>
+
+<section class="data-section" style="margin-bottom: 1.5rem;">
+  <form method="get" class="filter-panel" style="padding: 1rem 1.25rem; display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
+    <label style="flex: 1; min-width: 240px;">
+      <span style="font-size: 0.82rem; font-weight: 600; color: #475569;">Buscar por estudiante o insumo</span>
+      <input type="text" name="q" value="{{ q }}" style="width: 100%; padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid #cbd5e1;">
+    </label>
+    <button type="submit" class="button button-secondary" style="height: 38px;">Buscar</button>
+    {% if q %}<a href="{% url 'revisiones:historial' %}" class="button button-outline" style="height: 38px; display: inline-flex; align-items: center;">Limpiar</a>{% endif %}
+  </form>
+</section>
+
+<section class="data-section">
+  <div class="table-wrap">
+    <table class="data-table" style="width: 100%; border-collapse: collapse;">
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Estudiante</th>
+          <th>Insumo</th>
+          <th>Materia · Curso</th>
+          <th>Cambio</th>
+          <th>Nota</th>
+          <th>Hecho por</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in pagina %}
+          <tr>
+            <td>{{ c.creado_en|date:"d/m/Y H:i" }}</td>
+            <td>{{ c.estudiante_nombre }}</td>
+            <td>{{ c.insumo_nombre }}{% if c.trimestre %}<br><small style="color: #64748b;">T{{ c.trimestre }} · P{{ c.parcial }}</small>{% endif %}</td>
+            <td>{{ c.materia_nombre }}<br><small style="color: #64748b;">{{ c.curso_nombre }}</small></td>
+            <td>{{ c.tipo_cambio }}</td>
+            <td>{{ c.nota_anterior|default_if_none:"—" }} → {{ c.nota_nueva|default_if_none:"—" }}</td>
+            <td>{% if c.automatico %}Sistema (automático){% else %}{{ c.usuario_nombre }}{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" style="text-align: center; padding: 2rem; color: #64748b;">Todavía no hay cambios registrados.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if pagina.has_other_pages %}
+  <nav style="display: flex; gap: 0.75rem; justify-content: center; align-items: center; margin-top: 1rem;" aria-label="Paginación">
+    {% if pagina.has_previous %}<a class="button button-outline" href="?page={{ pagina.previous_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}">Anterior</a>{% endif %}
+    <span style="color: #64748b;">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+    {% if pagina.has_next %}<a class="button button-outline" href="?page={{ pagina.next_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}">Siguiente</a>{% endif %}
+  </nav>
+{% endif %}
+{% endblock %}

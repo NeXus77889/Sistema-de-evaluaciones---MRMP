@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Revisión de notas{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <span class="eyebrow">Calificaciones</span>
+    <h1>Revisión de notas</h1>
+    <p>Si crees que una nota publicada tiene un error, pide una revisión a tu docente explicando el motivo.</p>
+  </div>
+  <div>
+    <a class="button button-outline" href="{% url 'estudiante-calificaciones-boletin' %}">Ver mis calificaciones</a>
+  </div>
+</div>
+
+<section class="data-section" style="margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
+  <h2 style="margin-top: 0; font-size: 1.1rem;">Nueva solicitud</h2>
+  {% if registros %}
+    <form method="post">
+      {% csrf_token %}
+      <label style="display: block; margin-bottom: 0.75rem;">
+        <span style="font-size: 0.82rem; font-weight: 600; color: #475569;">Calificación a revisar</span>
+        <select name="insumo" required style="width: 100%; padding: 0.5rem; border-radius: 0.5rem; border: 1px solid #cbd5e1;">
+          <option value="">Elige una calificación…</option>
+          {% for r in registros %}
+            <option value="{{ r.insumo_id }}">{{ r.insumo.materia.nombre }} · T{{ r.insumo.trimestre }} P{{ r.insumo.parcial }} · {{ r.insumo.nombre }} (nota {{ r.nota }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label style="display: block; margin-bottom: 0.75rem;">
+        <span style="font-size: 0.82rem; font-weight: 600; color: #475569;">Motivo ({{ motivo_min }} a {{ motivo_max }} caracteres)</span>
+        <textarea name="motivo" rows="4" minlength="{{ motivo_min }}" maxlength="{{ motivo_max }}" required style="width: 100%; padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid #cbd5e1;"></textarea>
+      </label>
+      <button type="submit" class="button button-primary">Enviar solicitud</button>
+    </form>
+  {% else %}
+    <p style="color: #64748b; margin: 0;">No tienes calificaciones publicadas disponibles para revisar.</p>
+  {% endif %}
+</section>
+
+<section class="data-section" style="padding: 1rem 1.25rem;">
+  <h2 style="margin-top: 0; font-size: 1.1rem;">Mis solicitudes</h2>
+  {% for s in solicitudes %}
+    <div style="padding: 0.75rem 0; border-top: 1px solid #e2e8f0;">
+      <div style="display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+        <strong>{{ s.insumo.nombre }} · {{ s.insumo.materia.nombre }}</strong>
+        <small style="color: #64748b;">{{ s.creada_en|date:"d/m/Y H:i" }} · {{ s.get_estado_display }}</small>
+      </div>
+      <p style="margin: 0.25rem 0; color: #475569;">Nota al solicitar: {{ s.nota_al_solicitar }}</p>
+      <p style="margin: 0.25rem 0; white-space: pre-line;">{{ s.motivo }}</p>
+      {% if s.estado == 'ATENDIDA' %}
+        <p style="margin: 0.5rem 0 0; padding: 0.6rem 0.8rem; background: #f0fdf4; border-radius: 0.5rem;">
+          <strong>Respuesta del docente:</strong> <span style="white-space: pre-line;">{{ s.respuesta }}</span>
+        </p>
+      {% endif %}
+    </div>
+  {% empty %}
+    <p style="color: #64748b; margin: 0;">Aún no has enviado solicitudes.</p>
+  {% endfor %}
+</section>
+{% endblock %}

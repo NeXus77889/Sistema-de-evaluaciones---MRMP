@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Solicitudes de revisión{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <span class="eyebrow">Calificaciones</span>
+    <h1>Solicitudes de revisión</h1>
+    <p>Pedidos de estudiantes para revisar una nota publicada. Responde aquí; si corresponde corregir la nota, hazlo en la sábana de calificaciones.</p>
+  </div>
+  <div>
+    <a class="button button-outline" href="{% url 'docente-calificaciones-matrix' %}">Ir a calificaciones</a>
+  </div>
+</div>
+
+{% for s in pagina %}
+  <section class="data-section" style="margin-bottom: 1rem; padding: 1rem 1.25rem; {% if s.estado == 'PENDIENTE' %}border-left: 4px solid #f59e0b;{% else %}border-left: 4px solid #16a34a;{% endif %}">
+    <div style="display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+      <strong>{{ s.estudiante.get_full_name|default:s.estudiante.username }}</strong>
+      <small style="color: #64748b;">{{ s.creada_en|date:"d/m/Y H:i" }} · {{ s.get_estado_display }}</small>
+    </div>
+    <p style="margin: 0.25rem 0; color: #475569;">
+      {{ s.insumo.nombre }} · {{ s.insumo.materia.nombre }} · {{ s.insumo.curso }} ·
+      T{{ s.insumo.trimestre }} P{{ s.insumo.parcial }} · nota al solicitar: <strong>{{ s.nota_al_solicitar }}</strong>
+    </p>
+    <p style="margin: 0.5rem 0; white-space: pre-line;">{{ s.motivo }}</p>
+    {% if s.estado == 'PENDIENTE' %}
+      <form method="post" action="{% url 'revisiones:responder' s.pk %}" style="margin-top: 0.75rem;">
+        {% csrf_token %}
+        <label style="display: block;">
+          <span style="font-size: 0.82rem; font-weight: 600; color: #475569;">Tu respuesta al estudiante</span>
+          <textarea name="respuesta" rows="3" maxlength="{{ respuesta_max }}" required style="width: 100%; padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid #cbd5e1;"></textarea>
+        </label>
+        <button type="submit" class="button button-primary" style="margin-top: 0.5rem;">Responder y marcar como atendida</button>
+      </form>
+    {% else %}
+      <p style="margin: 0.5rem 0 0; padding: 0.6rem 0.8rem; background: #f0fdf4; border-radius: 0.5rem;">
+        <strong>Respuesta{% if s.atendida_por %} de {{ s.atendida_por.get_full_name|default:s.atendida_por.username }}{% endif %}:</strong>
+        <span style="white-space: pre-line;">{{ s.respuesta }}</span>
+      </p>
+    {% endif %}
+  </section>
+{% empty %}
+  <section class="data-section"><p style="padding: 2rem; text-align: center; color: #64748b;">No hay solicitudes de revisión.</p></section>
+{% endfor %}
+
+{% if pagina.has_other_pages %}
+  <nav style="display: flex; gap: 0.75rem; justify-content: center; align-items: center; margin-top: 1rem;" aria-label="Paginación">
+    {% if pagina.has_previous %}<a class="button button-outline" href="?page={{ pagina.previous_page_number }}">Anterior</a>{% endif %}
+    <span style="color: #64748b;">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+    {% if pagina.has_next %}<a class="button button-outline" href="?page={{ pagina.next_page_number }}">Siguiente</a>{% endif %}
+  </nav>
+{% endif %}
+{% endblock %}
