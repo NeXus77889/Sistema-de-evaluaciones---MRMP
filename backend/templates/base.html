@@ -149,5 +149,12 @@
     });
   </script>
   {% block scripts %}{% endblock %}
+  <script>
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted && document.querySelector(".badge-unread") && !document.querySelector("textarea, input[type=file]")) {
+        window.location.reload();
+      }
+    });
+  </script>
 </body>
 </html>

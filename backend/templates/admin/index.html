@@ -41,12 +41,12 @@
       </a>
 
       <!-- Notifications Button -->
-      <a href="{% url 'admin:core_ticketatencion_changelist' %}" class="dash-btn dash-btn-notifications" title="Ver tickets y notificaciones pendientes">
+      <a href="{% url 'admin:core_ticketatencion_changelist' %}?estado__exact=PENDIENTE" class="dash-btn dash-btn-notifications" title="Ver tickets pendientes">
         <svg class="btn-svg-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
           <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
         </svg>
-        <span>Notificaciones</span>
+        <span>Tickets pendientes</span>
         {% if total_tickets_pendientes %}<span class="dash-notification-badge" id="admin-notif-count">{{ total_tickets_pendientes }}</span>{% endif %}
       </a>
 
