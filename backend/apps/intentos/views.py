@@ -363,7 +363,13 @@ class RecordIncidentView(APIView):
         require_active(attempt)
         severity = (
             Incident.Severity.HIGH
-            if kind in {Incident.Kind.CAMERA_LOST, Incident.Kind.MICROPHONE_LOST, Incident.Kind.PHONE_DETECTED}
+            if kind in {
+                Incident.Kind.CAMERA_LOST,
+                Incident.Kind.MICROPHONE_LOST,
+                Incident.Kind.PHONE_DETECTED,
+                Incident.Kind.MULTIPLE_PEOPLE,
+                Incident.Kind.VIRTUAL_CAMERA,
+            }
             else Incident.Severity.MEDIUM
         )
         incident_values = {

@@ -91,6 +91,14 @@ class Incident(models.Model):
         MULTIPLE_SCREENS = "multiple_screens", "Varias pantallas conectadas"
         COPY_ATTEMPT = "copy_attempt", "Intento de copiar, pegar o abrir menú"
         CAPTURE_ATTEMPT = "capture_attempt", "Intento de captura de pantalla"
+        MULTIPLE_PEOPLE = "multiple_people", "Más de una persona en cámara"
+        LOOKING_AWAY = "looking_away", "Mirada fuera de la pantalla"
+        NOTES_DETECTED = "notes_detected", "Libro o apuntes detectados"
+        CAMERA_BLOCKED = "camera_blocked", "Cámara tapada o sin luz"
+        CAMERA_FROZEN = "camera_frozen", "Imagen de cámara congelada"
+        VOICE_DETECTED = "voice_detected", "Voces detectadas"
+        VIRTUAL_CAMERA = "virtual_camera", "Cámara virtual"
+        MONITOR_UNAVAILABLE = "monitor_unavailable", "Detección por cámara no disponible"
 
     class Severity(models.TextChoices):
         LOW = "low", "Baja"
@@ -126,6 +134,14 @@ NON_STRIKE_KINDS = frozenset({
     Incident.Kind.MULTIPLE_SCREENS,
     Incident.Kind.COPY_ATTEMPT,
     Incident.Kind.CAPTURE_ATTEMPT,
+    Incident.Kind.MULTIPLE_PEOPLE,
+    Incident.Kind.LOOKING_AWAY,
+    Incident.Kind.NOTES_DETECTED,
+    Incident.Kind.CAMERA_BLOCKED,
+    Incident.Kind.CAMERA_FROZEN,
+    Incident.Kind.VOICE_DETECTED,
+    Incident.Kind.VIRTUAL_CAMERA,
+    Incident.Kind.MONITOR_UNAVAILABLE,
 })
 
 

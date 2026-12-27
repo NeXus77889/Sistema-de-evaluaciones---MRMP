@@ -19,6 +19,14 @@ EVENT_WEIGHTS = {
     Incident.Kind.MULTIPLE_SCREENS: int(getattr(settings, "PROCTOR_WEIGHT_MULTIPLE_SCREENS", 10)),
     Incident.Kind.COPY_ATTEMPT: int(getattr(settings, "PROCTOR_WEIGHT_COPY_ATTEMPT", 4)),
     Incident.Kind.CAPTURE_ATTEMPT: int(getattr(settings, "PROCTOR_WEIGHT_CAPTURE_ATTEMPT", 12)),
+    Incident.Kind.MULTIPLE_PEOPLE: int(getattr(settings, "PROCTOR_WEIGHT_MULTIPLE_PEOPLE", 20)),
+    Incident.Kind.LOOKING_AWAY: int(getattr(settings, "PROCTOR_WEIGHT_LOOKING_AWAY", 8)),
+    Incident.Kind.NOTES_DETECTED: int(getattr(settings, "PROCTOR_WEIGHT_NOTES_DETECTED", 15)),
+    Incident.Kind.CAMERA_BLOCKED: int(getattr(settings, "PROCTOR_WEIGHT_CAMERA_BLOCKED", 14)),
+    Incident.Kind.CAMERA_FROZEN: int(getattr(settings, "PROCTOR_WEIGHT_CAMERA_FROZEN", 20)),
+    Incident.Kind.VOICE_DETECTED: int(getattr(settings, "PROCTOR_WEIGHT_VOICE_DETECTED", 8)),
+    Incident.Kind.VIRTUAL_CAMERA: int(getattr(settings, "PROCTOR_WEIGHT_VIRTUAL_CAMERA", 25)),
+    Incident.Kind.MONITOR_UNAVAILABLE: int(getattr(settings, "PROCTOR_WEIGHT_MONITOR_UNAVAILABLE", 10)),
 }
 MAX_DURATION_POINTS_PER_EVENT = 20
 DURATION_POINTS_PER_30_SECONDS = 1

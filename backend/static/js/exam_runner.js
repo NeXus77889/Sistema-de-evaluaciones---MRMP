@@ -180,6 +180,14 @@
           face_missing: "No se te ve en la cámara. Mantente frente a ella durante la evaluación.",
           multiple_screens: "Se detectaron varias pantallas conectadas. Queda registrado en el informe del docente.",
           copy_attempt: "Copiar, pegar y el menú contextual están bloqueados durante la evaluación. Queda registrado.",
+          multiple_people: "Se ve a más de una persona en la cámara. Queda registrado en el informe del docente.",
+          looking_away: "Mantén la mirada en tu evaluación. Queda registrado en el informe del docente.",
+          notes_detected: "Se detectó un libro o cuaderno. Retíralo; queda registrado en el informe del docente.",
+          camera_blocked: "La cámara parece tapada o sin luz. Descúbrela; queda registrado.",
+          camera_frozen: "La imagen de la cámara está congelada. Queda registrado en el informe del docente.",
+          voice_detected: "Se escuchan voces. Rinde en silencio; queda registrado en el informe del docente.",
+          virtual_camera: "Se detectó una cámara virtual. Usa la cámara real; queda registrado.",
+          monitor_unavailable: "No se pudo activar la detección por cámara. Avisa a tu docente.",
           capture_attempt: "Las capturas de pantalla no están permitidas. Queda registrado en el informe del docente.",
         };
         warning.textContent = notes[kind] || "Queda registrado en el informe del docente.";
@@ -714,13 +722,15 @@
   }
 
   function startCameraMonitor() {
-    if (preflight.dataset.cameraAi !== "true" || !window.ExamCameraMonitor || cameraMonitor) return;
+    if (!window.ExamCameraMonitor || cameraMonitor) return;
     cameraMonitor = window.ExamCameraMonitor.start({
       video: preview,
       status: document.querySelector("#camera-ai-status"),
       // No analizar si la evaluación está pausada, la pestaña oculta o la cámara sin señal.
       skip: () => !lock.hidden || document.visibilityState !== "visible" || !cameraIsLive(),
       report: (kind) => sendIncident(kind),
+      getStream: () => stream,
+      ai: preflight.dataset.cameraAi === "true",
     });
   }
 

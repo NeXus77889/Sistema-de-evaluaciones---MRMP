@@ -118,10 +118,10 @@ class Exam(models.Model):
     )
     camera_ai_detection = models.BooleanField(
         default=False,
-        verbose_name="Detección de teléfono por cámara",
+        verbose_name="Vigilancia inteligente por cámara",
         help_text=(
-            "Analiza la cámara en el navegador del estudiante y registra una incidencia "
-            "si aparece un teléfono o no se ve a la persona. No guarda imágenes."
+            "Analiza la cámara en el navegador del estudiante y registra teléfonos, apuntes, "
+            "otras personas, rostro ausente y mirada fuera de la pantalla. No guarda imágenes."
         ),
     )
     randomize_order = models.BooleanField(
