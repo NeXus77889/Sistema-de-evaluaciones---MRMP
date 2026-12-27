@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}Atender ticket{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <span class="eyebrow">Secretaría</span>
+    <h1>Atender ticket</h1>
+    <p>Ingresa el código que trae la persona y el sistema te lleva a lo que corresponde.</p>
+  </div>
+</div>
+<section class="data-section" style="padding: 1.5rem;">
+  <form method="post" action="{% url 'ticket-attention' %}" style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+    {% csrf_token %}
+    <input name="codigo" type="text" value="{{ codigo }}" placeholder="SEC-PASS-ABC234" required autofocus autocomplete="off" aria-label="Código del ticket" style="flex: 1; min-width: 220px; padding: 0.6rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 0.5rem;">
+    <button class="button button-primary" type="submit">Atender ticket</button>
+  </form>
+</section>
+{% endblock %}

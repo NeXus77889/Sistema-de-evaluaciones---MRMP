@@ -13,6 +13,7 @@ class Notificacion(models.Model):
         EVALUACION_RETIRO = "EVALUACION_RETIRO", "Retiro por incidencias"
         REVISION_SOLICITADA = "REVISION_SOLICITADA", "Revisión de nota solicitada"
         REVISION_RESPONDIDA = "REVISION_RESPONDIDA", "Revisión de nota respondida"
+        TICKET = "TICKET", "Ticket de atención"
         GENERAL = "GENERAL", "General"
 
     usuario = models.ForeignKey(

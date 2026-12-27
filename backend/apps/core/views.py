@@ -17,6 +17,7 @@ from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidd
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.crypto import get_random_string, salted_hmac
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -43,6 +44,8 @@ from apps.evaluaciones.models import (
 from apps.mensajeria.models import Mensaje
 from apps.intentos.models import Attempt, Incident, IncidentReview
 from apps.core.models import TicketAtencion
+from apps.notificaciones.models import Notificacion
+from apps.notificaciones.services import notificar
 from apps.usuarios.models import User, clave_alfabetica
 
 
@@ -348,11 +351,79 @@ def _group_by_subject(items, exam_getter=lambda item: item):
     ]
 
 
-@require_POST
+# Por red: en el colegio todos salen por la misma IP, así que el margen es amplio.
+TICKET_MAX_POR_RED = 60
+TICKET_LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sin 0/O ni 1/I para dictarlo
+
+
+def _ticket_de_clave(cedula):
+    """Crea (o recupera) el ticket y devuelve su código.
+
+    Si la cédula no corresponde a ninguna cuenta se devuelve igualmente un código,
+    para que la página no sirva para averiguar quién está registrado. Las cuentas
+    de administración no usan este camino.
+    """
+    usuario = (
+        User.objects.filter(Q(identification=cedula) | Q(username=cedula), is_active=True)
+        .exclude(rol=User.Role.ADMINISTRATOR)
+        .exclude(is_superuser=True)
+        .exclude(is_staff=True)
+        .first()
+    )
+    if usuario is None:
+        digest = salted_hmac("ticket-clave", cedula).digest()
+        return "SEC-PASS-" + "".join(TICKET_LETRAS[b % len(TICKET_LETRAS)] for b in digest[:6])
+
+    ticket = TicketAtencion.objects.filter(
+        tipo=TicketAtencion.Tipo.PASSWORD,
+        estado=TicketAtencion.Estado.PENDIENTE,
+        estudiante=usuario,
+    ).first()
+    if ticket is None:
+        ticket = TicketAtencion.objects.create(
+            codigo="SEC-PASS-" + get_random_string(6, TICKET_LETRAS),
+            tipo=TicketAtencion.Tipo.PASSWORD,
+            estudiante=usuario,
+        )
+        notificar(
+            User.objects.filter(Q(rol=User.Role.ADMINISTRATOR) | Q(is_superuser=True), is_active=True),
+            Notificacion.Tipo.TICKET,
+            f"Contraseña olvidada: {usuario.get_full_name() or usuario.username}",
+            f"Código {ticket.codigo}. Atiéndelo cuando la persona se acerque a secretaría.",
+            f"{reverse('ticket-attention')}?codigo={ticket.codigo}",
+        )
+    return ticket.codigo
+
+
+@require_http_methods(["GET", "POST"])
+def ticket_request(request):
+    """Página pública de "olvidé mi contraseña": entrega el código para secretaría."""
+    contexto = {}
+    if request.method == "POST":
+        cedula = str(request.POST.get("cedula", "")).strip()
+        _, ip_key = _login_keys(request, "")
+        clave_red = ip_key.replace("login-fail-ip", "ticket-ip")
+        if not re.fullmatch(r"\d{6,13}", cedula):
+            contexto["error"] = "Escribe tu número de cédula, solo números."
+        elif cache.get(clave_red, 0) >= TICKET_MAX_POR_RED:
+            contexto["error"] = "Se generaron demasiados tickets desde esta red. Espera 15 minutos o acércate a secretaría."
+        else:
+            cache.add(clave_red, 0, LOGIN_LOCK_SECONDS)
+            try:
+                cache.incr(clave_red)
+            except ValueError:
+                cache.set(clave_red, 1, LOGIN_LOCK_SECONDS)
+            contexto["codigo"] = _ticket_de_clave(cedula)
+    return render(request, "auth/ticket_request.html", contexto)
+
+
+@require_http_methods(["GET", "POST"])
 @login_required
 def ticket_attention(request):
     if not _is_secretary(request.user):
         return HttpResponseForbidden()
+    if request.method == "GET":
+        return render(request, "secretaria/atender.html", {"codigo": request.GET.get("codigo", "")[:80]})
 
     code = str(request.POST.get("codigo", "")).strip().upper()
     ticket = TicketAtencion.objects.filter(
@@ -428,11 +499,24 @@ def ticket_password(request, ticket_id):
         tipo=TicketAtencion.Tipo.PASSWORD,
         estado=TicketAtencion.Estado.PENDIENTE,
     )
-    if ticket.estudiante is None:
+    persona = ticket.estudiante
+    if persona is None:
         raise Http404
-    form = SetPasswordForm(ticket.estudiante, request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        student = form.save()
+    # Las cuentas de administración nunca se restablecen desde un ticket.
+    if persona.rol == User.Role.ADMINISTRATOR or persona.is_superuser or persona.is_staff:
+        return HttpResponseForbidden("Esta cuenta no se restablece por ticket.")
+    usar_cedula = request.method == "POST" and "usar_cedula" in request.POST
+    cedula = persona.identification or persona.username
+    form = SetPasswordForm(persona, request.POST if request.method == "POST" and not usar_cedula else None)
+    if usar_cedula or (request.method == "POST" and form.is_valid()):
+        if usar_cedula:
+            persona.set_password(cedula)
+            persona.save(update_fields=["password"])
+            student = persona
+        else:
+            student = form.save()
+        # Quita el bloqueo por intentos fallidos para que pueda entrar enseguida.
+        cache.delete(_login_keys(request, student.username)[0])
         student.debe_cambiar_password = True
         student.save(update_fields=["debe_cambiar_password"])
         ticket.estado = TicketAtencion.Estado.RESUELTO

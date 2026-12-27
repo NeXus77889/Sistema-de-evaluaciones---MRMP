@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
@@ -48,7 +49,12 @@ class TicketAtencionAdmin(admin.ModelAdmin):
         ticket = self.get_object(request, object_id)
         if ticket and ticket.tipo in self.TIPOS_SOLO_LECTURA and self.has_change_permission(request, ticket):
             self._resolver(request, TicketAtencion.objects.filter(pk=ticket.pk))
+        extra_context = {**(extra_context or {}), "show_save_and_continue": False}
         return super().change_view(request, object_id, form_url, extra_context)
+
+    def response_change(self, request, obj):
+        # El ticket es de solo lectura: al guardar se vuelve a la lista.
+        return HttpResponseRedirect(reverse("admin:core_ticketatencion_changelist"))
 
     @admin.action(description="Marcar como revisados (incidencias y consultas)")
     def marcar_revisados(self, request, queryset):

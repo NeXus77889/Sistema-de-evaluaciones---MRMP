@@ -959,3 +959,13 @@ select:not([multiple]):not([size]) {
   border-radius: 7px !important;
   white-space: nowrap;
 }
+
+/* Los avisos verdes del admin no se podían leer */
+ul.messagelist li.success {
+  background-color: #ECFDF5 !important;
+  color: #065F46 !important;
+}
+ul.messagelist li.success a {
+  color: #065F46 !important;
+  text-decoration: underline;
+}

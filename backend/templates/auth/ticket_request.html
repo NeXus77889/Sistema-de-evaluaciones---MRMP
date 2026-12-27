@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Recuperar contraseña{% endblock %}
+{% block body_class %}login-page{% endblock %}
+
+{% block public_content %}
+<main class="login-layout">
+  <section class="login-panel">
+    <a class="brand-login-brand" href="{% url 'login' %}">
+      <img class="brand-logo" src="{% static 'imagenes/logo.png' %}" alt="UEPMRMP" style="object-fit: contain;">
+      <span>Aula<span class="brand-subtitle">Evaluaciones</span></span>
+    </a>
+    {% if codigo %}
+      <div class="login-copy">
+        <span class="eyebrow">Ticket generado</span>
+        <h1>Tu código</h1>
+        <p style="font-size: 1.8rem; font-weight: 800; letter-spacing: 0.05em; user-select: all;">{{ codigo }}</p>
+        <p>Anótalo y acércate a secretaría. Allí ingresan el código y te cambian la contraseña.</p>
+      </div>
+    {% else %}
+      <div class="login-copy">
+        <span class="eyebrow">Recuperar acceso</span>
+        <h1>¿Olvidaste tu contraseña?</h1>
+        <p>Escribe tu cédula para generar un código de atención.</p>
+      </div>
+      <form method="post" class="form-stack">
+        {% csrf_token %}
+        {% if error %}<div class="form-errors">{{ error }}</div>{% endif %}
+        <label for="id_cedula">Cédula</label>
+        <input id="id_cedula" name="cedula" type="text" inputmode="numeric" maxlength="13" required autocomplete="off">
+        <button class="button button-primary button-wide" type="submit">Generar código</button>
+      </form>
+    {% endif %}
+    <p class="login-footnote"><a href="{% url 'login' %}">Volver al inicio de sesión</a></p>
+  </section>
+
+  <aside class="login-aside">
+    <div class="aside-message">
+      <p>Aprender requiere<br><em>espacio para pensar.</em></p>
+      <small>Evaluaciones · Aula</small>
+    </div>
+  </aside>
+</main>
+{% endblock %}

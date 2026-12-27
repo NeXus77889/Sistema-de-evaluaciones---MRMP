@@ -19,6 +19,7 @@ from apps.core.views import (
     attempt_grade,
     ticket_attention,
     ticket_password,
+    ticket_request,
     ticket_user_info,
 )
 from apps.evaluaciones.task_views import (
@@ -42,6 +43,7 @@ urlpatterns = [
         AccountPasswordChangeView.as_view(),
         name="password-change-legacy",
     ),
+    path("recuperar/", ticket_request, name="ticket-request"),
     path("secretaria/ticket/atender/", ticket_attention, name="ticket-attention"),
     path(
         "secretaria/ticket/<int:ticket_id>/contrasena/",

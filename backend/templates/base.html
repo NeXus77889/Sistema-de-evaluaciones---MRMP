@@ -82,6 +82,7 @@
 
         {% if request.user.rol == 'ADMIN' or request.user.is_superuser %}
           <div class="sidebar-section-title">Sistema</div>
+          <a class="nav-link{% if request.resolver_match.url_name == 'ticket-attention' %} is-active{% endif %}" href="{% url 'ticket-attention' %}">Atender ticket</a>
           <a class="nav-link" href="/admin/">Administrar sistema</a>
         {% endif %}
       </nav>
