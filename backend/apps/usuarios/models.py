@@ -1,6 +1,13 @@
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.models import UserManager
 from django.db import models
+import unicodedata
+
+
+def clave_alfabetica(texto):
+    """Orden alfabético que no manda las tildes al final (Álvarez va junto a Alvarado)."""
+    texto = str(texto or "").casefold().replace("ñ", "n~")
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if not unicodedata.combining(c))
 
 
 class RoleAwareUserManager(UserManager):
@@ -33,6 +40,10 @@ class User(AbstractUser):
         ordering = ["last_name", "first_name", "username"]
         verbose_name = "usuario"
         verbose_name_plural = "usuarios"
+
+    def get_full_name(self):
+        """Apellidos primero, como en las listas del colegio."""
+        return f"{self.last_name} {self.first_name}".strip()
 
     def __str__(self):
         return self.get_full_name() or self.username

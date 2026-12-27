@@ -71,7 +71,7 @@ class CustomUserAdmin(UserAdmin):
         StudentCourseFilter,
     )
     search_fields = ("username", "first_name", "last_name", "email")
-    ordering = ("username",)
+    ordering = ("last_name", "first_name", "username")
     actions = ("reset_temporary_password",)
     change_list_template = "admin/usuarios/user/change_list.html"
     fieldsets = UserAdmin.fieldsets + (

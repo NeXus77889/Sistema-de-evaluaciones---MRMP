@@ -43,7 +43,7 @@ from apps.evaluaciones.models import (
 from apps.mensajeria.models import Mensaje
 from apps.intentos.models import Attempt, Incident, IncidentReview
 from apps.core.models import TicketAtencion
-from apps.usuarios.models import User
+from apps.usuarios.models import User, clave_alfabetica
 
 
 LOGIN_MAX_FAILURES = 5
@@ -217,7 +217,7 @@ def _teacher_incident_groups(teacher):
     for course_group in course_groups:
         course_group["students"] = sorted(
             course_group["students"].values(),
-            key=lambda student: student["student_name"].casefold(),
+            key=lambda student: clave_alfabetica(student["student_name"]),
         )
         course_group["student_count"] = len(course_group["students"])
     return course_groups
@@ -287,7 +287,7 @@ def _ticket_groups_by_level(tickets):
                 students.append(student_group)
                 tickets_in_level.extend(student_group["tickets"])
             course_group["students"] = sorted(
-                students, key=lambda group: group["student_name"].casefold()
+                students, key=lambda group: clave_alfabetica(group["student_name"])
             )
             course_groups.append(course_group)
         course_groups.sort(
@@ -941,7 +941,11 @@ def exam_results(request, exam_id):
         exam = get_object_or_404(Exam, pk=exam_id)
     else:
         raise Http404
-    attempts = exam.attempts.select_related("student").prefetch_related("incidents")
+    attempts = (
+        exam.attempts.select_related("student")
+        .prefetch_related("incidents")
+        .order_by("student__last_name", "student__first_name", "-started_at")
+    )
     return render(request, "docente/results.html", {"exam": exam, "attempts": attempts})
 
 
