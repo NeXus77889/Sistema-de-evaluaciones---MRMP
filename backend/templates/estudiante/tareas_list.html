@@ -43,7 +43,7 @@
             </td>
             <td>{{ item.tarea.docente.get_full_name|default:item.tarea.docente.username }}</td>
             <td>
-              <span {% if item.is_vencida and not item.entrega %}style="color: #dc2626; font-weight: 600;"{% endif %}>
+              <span {% if item.is_vencida and not item.entrega.archivo %}style="color: #dc2626; font-weight: 600;"{% endif %}>
                 {{ item.tarea.fecha_entrega|date:"d/m/Y H:i" }}
               </span>
             </td>
@@ -73,8 +73,8 @@
               {% endif %}
             </td>
             <td>
-              <a class="button button-small {% if item.entrega %}button-outline{% else %}button-primary{% endif %}" href="{% url 'estudiante-tarea-entrega' item.tarea.pk %}">
-                {% if item.entrega %}Ver / Reenviar{% else %}Entregar Trabajo{% endif %}
+              <a class="button button-small {% if item.entrega.archivo or item.entrega.calificacion is not None %}button-outline{% else %}button-primary{% endif %}" href="{% url 'estudiante-tarea-entrega' item.tarea.pk %}">
+                {% if item.entrega.calificacion is not None %}Ver nota{% elif item.entrega.archivo %}Ver / Reenviar{% else %}Entregar Trabajo{% endif %}
               </a>
             </td>
           </tr>

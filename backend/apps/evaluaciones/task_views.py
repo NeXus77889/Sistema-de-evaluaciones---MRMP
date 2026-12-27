@@ -50,6 +50,18 @@ def _as_id(value):
     return int(value) if value.isascii() and value.isdigit() and len(value) < 18 else None
 
 
+def _borrar_nota(insumo, estudiante):
+    """Borra una nota de la sábana y, si viene de una tarea, también la de la entrega.
+
+    Sin esto la sábana volvía a copiar la nota desde la entrega al recargar.
+    """
+    RegistroCalificacion.objects.filter(insumo=insumo, estudiante=estudiante).delete()
+    if insumo.tarea_id:
+        EntregaTarea.objects.filter(tarea_id=insumo.tarea_id, estudiante=estudiante).update(
+            calificacion=None, fecha_calificacion=None
+        )
+
+
 def _is_estudiante(user):
     return user.is_authenticated and user.rol == "ESTUDIANTE"
 
@@ -138,19 +150,27 @@ def docente_tareas_list(request):
         tareas = tareas.filter(materia_id=materia_id)
 
     # Añadir estadísticas de entrega a cada tarea
+    solo_por_calificar = request.GET.get("por_calificar") == "1"
     tareas_data = []
     for t in tareas:
         total_alumnos = t.curso.estudiantes.filter(is_active=True).count()
-        entregas_qs = t.entregas.all()
+        entregas_qs = t.entregas.filter(estudiante__in=t.curso.estudiantes.filter(is_active=True))
         entregados = entregas_qs.filter(estado__in=[EntregaTarea.ESTADO_ENTREGADO, EntregaTarea.ESTADO_ATRASADO]).count()
         calificados = entregas_qs.filter(calificacion__isnull=False).count()
+        por_calificar = entregas_qs.filter(
+            estado__in=[EntregaTarea.ESTADO_ENTREGADO, EntregaTarea.ESTADO_ATRASADO],
+            calificacion__isnull=True,
+        ).count()
         pendientes = max(0, total_alumnos - entregados)
+        if solo_por_calificar and not por_calificar:
+            continue
         tareas_data.append({
             "tarea": t,
             "total_alumnos": total_alumnos,
             "entregados": entregados,
             "pendientes": pendientes,
             "calificados": calificados,
+            "por_calificar": por_calificar,
             "nota_minima_aprobacion": (t.nota_maxima * Decimal("0.70")).quantize(Decimal("0.01")),
         })
 
@@ -169,6 +189,7 @@ def docente_tareas_list(request):
         "materias_filtro": materias_filtro,
         "selected_curso": curso_id,
         "selected_materia": materia_id,
+        "solo_por_calificar": solo_por_calificar,
     })
 
 
@@ -240,6 +261,12 @@ def docente_tarea_detalle(request, tarea_id):
                 request,
                 f"El Trimestre {tarea.trimestre} - Parcial {tarea.parcial} está finalizado o aún no habilitado por la administración. No es posible ingresar calificaciones.",
             )
+            return redirect("docente-tarea-detalle", tarea_id=tarea.pk)
+
+        if not user.is_superuser and not AsignacionDocente.objects.filter(
+            docente=user, curso=tarea.curso, materia=tarea.materia, activo=True
+        ).exists():
+            messages.error(request, "Ya no tienes asignada esta materia en este curso; no puedes calificarla.")
             return redirect("docente-tarea-detalle", tarea_id=tarea.pk)
 
         entrega_id = _as_id(request.POST.get("calificar_entrega_id"))
@@ -353,6 +380,7 @@ def estudiante_tareas_list(request):
             "entrega": entrega,
             "estado": entrega.estado if entrega else ("ATRASADO" if is_vencida else "PENDIENTE"),
             "is_vencida": is_vencida,
+            "nota_minima_aprobacion": (t.nota_maxima * Decimal("0.70")).quantize(Decimal("0.01")),
         })
 
     return render(request, "estudiante/tareas_list.html", {
@@ -373,10 +401,15 @@ def estudiante_tarea_entrega(request, tarea_id):
         activo=True,
     )
 
-    entrega, _ = EntregaTarea.objects.get_or_create(
-        tarea=tarea,
-        estudiante=user,
-    )
+    # No se crea la fila solo por abrir la tarea: se guarda al entregar.
+    entrega = EntregaTarea.objects.filter(tarea=tarea, estudiante=user).first()
+    if entrega is None:
+        entrega = EntregaTarea(tarea=tarea, estudiante=user)
+    calificada = entrega.calificacion is not None
+
+    if request.method == "POST" and calificada:
+        messages.error(request, "Esta tarea ya fue calificada y no admite cambios. Habla con tu docente.")
+        return redirect("estudiante-tarea-entrega", tarea_id=tarea.pk)
 
     if request.method == "POST":
         form = EntregaTareaForm(request.POST, request.FILES, instance=entrega)
@@ -395,7 +428,8 @@ def estudiante_tarea_entrega(request, tarea_id):
 
     return render(request, "estudiante/tarea_entrega.html", {
         "tarea": tarea,
-        "entrega": entrega,
+        "entrega": entrega if entrega.pk else None,
+        "calificada": calificada,
         "form": form,
     })
 
@@ -536,10 +570,7 @@ def docente_calificaciones_matrix(request):
                 )
 
             if raw_val == "":
-                RegistroCalificacion.objects.filter(
-                    insumo=insumo,
-                    estudiante=estudiante,
-                ).delete()
+                _borrar_nota(insumo, estudiante)
                 nota_guardada = None
             else:
                 try:
@@ -629,6 +660,7 @@ def docente_calificaciones_matrix(request):
 
         elif action == "save_grades":
             # Guardado de la sábana visible
+            rechazadas = 0
             with transaction.atomic():
                 insumos_visibles = InsumoCalificacion.objects.filter(
                     curso=selected_curso,
@@ -658,15 +690,20 @@ def docente_calificaciones_matrix(request):
                                             estudiante=est,
                                             defaults={"nota": nota_dec},
                                         )
+                                    else:
+                                        rechazadas += 1
                                 except (InvalidOperation, ValueError, ValidationError):
-                                    pass
+                                    rechazadas += 1
                             else:
-                                RegistroCalificacion.objects.filter(
-                                    insumo=ins,
-                                    estudiante=est,
-                                ).delete()
+                                _borrar_nota(ins, est)
 
-            messages.success(request, "Sábana de calificaciones guardada correctamente.")
+            if rechazadas:
+                messages.warning(
+                    request,
+                    f"Se guardó la sábana, pero {rechazadas} nota(s) no eran válidas (deben estar entre 0 y 10) y no se cambiaron.",
+                )
+            else:
+                messages.success(request, "Sábana de calificaciones guardada correctamente.")
             scroll_pos = request.POST.get("scroll_pos", "")
             redirect_url = f"{reverse('docente-calificaciones-matrix')}?curso={selected_curso.pk}&materia={selected_materia.pk}&trimestre={selected_trimestre}&parcial={selected_parcial}"
             if scroll_pos:
@@ -685,6 +722,11 @@ def docente_calificaciones_matrix(request):
             )
             if is_required_insumo(insumo):
                 messages.error(request, "Este insumo institucional es obligatorio y no se puede eliminar.")
+            elif insumo.tarea_id:
+                messages.error(
+                    request,
+                    "Este insumo pertenece a una tarea y no se elimina desde aquí. Si no debe verse, desactiva la tarea.",
+                )
             else:
                 nombre_insumo = insumo.nombre
                 insumo.delete()

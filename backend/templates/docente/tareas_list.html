@@ -24,7 +24,7 @@
         <select name="curso" onchange="this.form.submit()" style="width: 100%; padding: 0.5rem; border-radius: 0.5rem; border: 1px solid #cbd5e1;">
           <option value="">Todos tus cursos</option>
           {% for c in cursos_filtro %}
-            <option value="{{ c.pk }}" {% if selected_curso == c.pk|stringformat:"s" %}selected{% endif %}>{{ c|format_course_name }}</option>
+            <option value="{{ c.pk }}" {% if selected_curso == c.pk %}selected{% endif %}>{{ c|format_course_name }}</option>
           {% endfor %}
         </select>
       </label>
@@ -34,12 +34,17 @@
         <select name="materia" onchange="this.form.submit()" style="width: 100%; padding: 0.5rem; border-radius: 0.5rem; border: 1px solid #cbd5e1;">
           <option value="">Todas tus materias</option>
           {% for m in materias_filtro %}
-            <option value="{{ m.pk }}" {% if selected_materia == m.pk|stringformat:"s" %}selected{% endif %}>{{ m.nombre }}</option>
+            <option value="{{ m.pk }}" {% if selected_materia == m.pk %}selected{% endif %}>{{ m.nombre }}</option>
           {% endfor %}
         </select>
       </label>
 
-      {% if selected_curso or selected_materia %}
+      <label class="filter-field" style="display: flex; gap: 0.5rem; align-items: center; height: 38px;">
+        <input type="checkbox" name="por_calificar" value="1" onchange="this.form.submit()" {% if solo_por_calificar %}checked{% endif %}>
+        <span style="font-size: 0.82rem; font-weight: 600; color: #475569;">Solo con entregas por calificar</span>
+      </label>
+
+      {% if selected_curso or selected_materia or solo_por_calificar %}
         <a href="{% url 'docente-tareas-list' %}" class="button button-outline button-small" style="height: 38px; display: inline-flex; align-items: center;">Limpiar filtros</a>
       {% endif %}
     </div>
@@ -85,6 +90,7 @@
               <div style="display: flex; gap: 0.5rem; align-items: center;">
                 <span class="status-pill" style="background: #ecfdf5; color: #047857; font-weight: 600;" title="Entregadas">{{ item.entregados }} entregada{% if item.entregados != 1 %}s{% endif %}</span>
                 <span class="status-pill" style="background: #fef2f2; color: #b91c1c; font-weight: 600;" title="Pendientes">{{ item.pendientes }} pendiente{% if item.pendientes != 1 %}s{% endif %}</span>
+                {% if item.por_calificar %}<span class="status-pill" style="background: #fffbeb; color: #b45309; font-weight: 600;">{{ item.por_calificar }} por calificar</span>{% endif %}
               </div>
               <small style="color: #64748b; font-size: 0.78rem;">{{ item.calificados }} / {{ item.total_alumnos }} calificados</small>
             </td>

@@ -953,8 +953,14 @@ def _import_staff_member(row_label, record, summary, omit):
         user.first_name = nombres
         user.last_name = apellidos
         user.identification = identification
+        deja_administracion = (
+            user.rol == User.Role.ADMINISTRATOR and role == User.Role.TEACHER
+        )
         user.rol = role
         update_fields = ["first_name", "last_name", "identification", "username", "rol"]
+        if deja_administracion and user.is_staff:
+            user.is_staff = False
+            update_fields.append("is_staff")
         if email:
             user.email = email
             update_fields.append("email")

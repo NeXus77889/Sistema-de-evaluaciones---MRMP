@@ -77,14 +77,20 @@ def avisar_entrega_y_calificacion(sender, instance, created, raw=False, **kwargs
     if instance.calificacion is not None:
         nota_previa = (prev or {}).get("calificacion")
         if prev is None or nota_previa != instance.calificacion:
-            notificar(
-                [instance.estudiante],
-                Notificacion.Tipo.TAREA_CALIFICADA,
-                f"Tarea calificada: {tarea.titulo}",
-                f"Tu nota es {instance.calificacion} sobre {tarea.nota_maxima}.",
-                reverse("estudiante-tarea-entrega", args=[tarea.pk]),
-                clave=f"calificacion-{instance.pk}-{instance.calificacion}",
-            )
+            avisar_tarea_calificada(instance)
+
+
+def avisar_tarea_calificada(entrega):
+    tarea = entrega.tarea
+    nota = f"{entrega.calificacion:.2f}"
+    notificar(
+        [entrega.estudiante],
+        Notificacion.Tipo.TAREA_CALIFICADA,
+        f"Tarea calificada: {tarea.titulo}",
+        f"Tu nota es {nota} sobre {tarea.nota_maxima}.",
+        reverse("estudiante-tarea-entrega", args=[tarea.pk]),
+        clave=f"calificacion-{entrega.pk}-{nota}",
+    )
 
 
 # --- Evaluaciones ------------------------------------------------------------

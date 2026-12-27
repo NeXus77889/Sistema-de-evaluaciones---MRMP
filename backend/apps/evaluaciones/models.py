@@ -332,8 +332,30 @@ class Tarea(models.Model):
                     raise ValidationError(
                         "El docente no tiene asignación activa para dictar esta materia en este curso."
                     )
+        self._validar_cambios_con_entregas()
 
-    def asegurar_insumo(self, crear_si_falta=False):
+    def _validar_cambios_con_entregas(self):
+        if not self.pk:
+            return
+        anterior = type(self).objects.filter(pk=self.pk).values("curso_id", "materia_id").first()
+        if not anterior:
+            return
+        calificadas = self.entregas.filter(calificacion__isnull=False)
+        maxima = calificadas.aggregate(maxima=models.Max("calificacion"))["maxima"]
+        if maxima is not None and self.nota_maxima is not None and self.nota_maxima < maxima:
+            raise ValidationError(
+                {"nota_maxima": f"Ya hay entregas calificadas con {maxima}; la nota máxima no puede ser menor."}
+            )
+        cambia_destino = (anterior["curso_id"], anterior["materia_id"]) != (self.curso_id, self.materia_id)
+        con_trabajo = self.entregas.filter(
+            models.Q(calificacion__isnull=False) | (models.Q(archivo__isnull=False) & ~models.Q(archivo=""))
+        )
+        if cambia_destino and con_trabajo.exists():
+            raise ValidationError(
+                "No se puede cambiar el curso ni la materia: la tarea ya tiene entregas o calificaciones."
+            )
+
+    def asegurar_insumo(self, crear_si_falta=False, sincronizar_publicacion=False):
         insumo = getattr(self, "insumo", None)
         nombre_insumo = f"Tarea: {self.titulo}"
         if insumo is None:
@@ -371,7 +393,7 @@ class Tarea(models.Model):
                 insumo.curso = self.curso
                 insumo.materia = self.materia
                 updated = True
-            if insumo.publicado != self.activo:
+            if sincronizar_publicacion and insumo.publicado != self.activo:
                 insumo.publicado = self.activo
                 updated = True
             if updated:
@@ -394,9 +416,15 @@ class Tarea(models.Model):
 
     def save(self, *args, **kwargs):
         es_nueva = self._state.adding
+        activo_anterior = (
+            None if es_nueva else type(self).objects.filter(pk=self.pk).values_list("activo", flat=True).first()
+        )
         self.full_clean()
         super().save(*args, **kwargs)
-        self.asegurar_insumo(crear_si_falta=es_nueva)
+        self.asegurar_insumo(
+            crear_si_falta=es_nueva,
+            sincronizar_publicacion=activo_anterior is not None and activo_anterior != self.activo,
+        )
 
     def __str__(self):
         return f"{self.titulo} - {self.curso} ({self.materia})"
@@ -469,6 +497,8 @@ class EntregaTarea(models.Model):
                 or self.estado not in (self.ESTADO_ENTREGADO, self.ESTADO_ATRASADO)
             ):
                 now = timezone.now()
+                if archivo_anterior != self.archivo.name:
+                    self.fecha_subida = now
                 if self.tarea.fecha_entrega and now > self.tarea.fecha_entrega:
                     self.estado = self.ESTADO_ATRASADO
                 else:
@@ -482,7 +512,7 @@ class EntregaTarea(models.Model):
         super().save(*args, **kwargs)
 
         if self.tarea_id and self.estudiante_id:
-            insumo = self.tarea.asegurar_insumo()
+            insumo = self.tarea.asegurar_insumo(crear_si_falta=self.calificacion is not None)
             if insumo is not None and self.calificacion is not None:
                 nota_sobre_diez = (self.calificacion * Decimal("10") / self.tarea.nota_maxima).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -649,6 +679,11 @@ class RegistroCalificacion(models.Model):
                     calificacion=task_grade,
                     fecha_calificacion=timezone.now(),
                 )
+                # update() no dispara señales: el aviso al estudiante se envía aquí.
+                from apps.notificaciones.signals import avisar_tarea_calificada
+
+                entrega.calificacion = task_grade
+                avisar_tarea_calificada(entrega)
 
     def delete(self, *args, **kwargs):
         tarea_id = self.insumo.tarea_id if self.insumo_id else None

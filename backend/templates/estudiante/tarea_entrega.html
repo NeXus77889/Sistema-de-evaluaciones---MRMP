@@ -46,7 +46,7 @@
         <span style="font-size: 0.8rem; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 0.4rem;">Evaluación del Docente</span>
         <div style="display: flex; align-items: baseline; gap: 0.5rem; margin-bottom: 0.75rem;">
           <strong style="font-size: 2rem; color: #15803d;">{{ entrega.calificacion }}</strong>
-          <span style="color: #166534; font-size: 1.1rem; font-weight: 600;">/ 10.00</span>
+          <span style="color: #166534; font-size: 1.1rem; font-weight: 600;">/ {{ tarea.nota_maxima }}</span>
         </div>
         {% if entrega.retroalimentacion %}
           <div style="background: #ffffff; border-radius: 0.5rem; padding: 1rem; border: 1px solid #dcfce7; color: #1e293b; font-size: 0.95rem;">
@@ -76,6 +76,9 @@
         </div>
       {% endif %}
 
+      {% if calificada %}
+        <p style="color: #166534; font-weight: 600; margin: 0;">Esta tarea ya fue calificada, por eso no admite cambios en la entrega.</p>
+      {% else %}
       <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
 
@@ -106,6 +109,7 @@
           </button>
         </div>
       </form>
+      {% endif %}
     </div>
   </div>
 </div>
